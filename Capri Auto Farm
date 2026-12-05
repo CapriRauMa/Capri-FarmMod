@@ -7,170 +7,381 @@ local RunService = game:GetService("RunService")
 local VirtualUser = game:GetService("VirtualUser")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local CONFIG_FILE = "Capri_Combat_V4.json"
 
-local FRUIT_KEYS = { "Z", "X", "C", "V" }
+local FRUIT_KEYS = { "Z", "X", "C", "V", "F" }
 local MELEE_KEYS = { "Z", "X", "C" }
 local SHORT_WEAPON_KEYS = { "Z", "X" }
 
+local function NormalizeLang(val)
+	if type(val) ~= "string" then return nil end
+	local s = string.lower(val)
+	if s == "en" or s == "eng" or s == "english" then
+		return "English"
+	elseif s == "vi" or s == "vn" or s == "vietnamese" or s == "tieng viet" or s == "tiếng việt" then
+		return "Vietnamese"
+	end
+	return nil
+end
+
+local CurrentLanguage = (function()
+	local env = getgenv and getgenv()
+	local raw = type(env) == "table" and (env.Language or env.language) or nil
+	return NormalizeLang(raw) or "Vietnamese"
+end)()
+
+local LangPairs = {
+	["Quét Đảo"] = { vi = "Quét Đảo", en = "Island Scan" },
+	["Chọn: "] = { vi = "Chọn: ", en = "Selected: " },
+	["Chưa có quái"] = { vi = "Chưa có quái", en = "No mobs found" },
+	["Chưa quét"] = { vi = "Chưa quét", en = "Not scanned" },
+	["Vũ Khí Chính"] = { vi = "Vũ Khí Chính", en = "Primary Weapon" },
+	["Quái Đã Chọn"] = { vi = "Quái Đã Chọn", en = "Selected Mob" },
+	["Quét Đảo Ngay (Scan Mobs)"] = { vi = "Quét Đảo Ngay (Scan Mobs)", en = "Scan Mobs Now" },
+	["Auto Farm Quái Đã Chọn"] = { vi = "Auto Farm Quái Đã Chọn", en = "Auto Farm Selected Mob" },
+	["Gom Quái (Bring Mobs)"] = { vi = "Gom Quái (Bring Mobs)", en = "Bring Mobs" },
+	["Chế Độ Gom"] = { vi = "Chế Độ Gom", en = "Bring Mode" },
+	["Chế Độ Độ Cao Farm"] = { vi = "Chế Độ Độ Cao Farm", en = "Farm Height Mode" },
+	["Độ Cao Farm Quái"] = { vi = "Độ Cao Farm Quái", en = "Farm Height" },
+	["Phạm Vi Gom Quái"] = { vi = "Phạm Vi Gom Quái", en = "Bring Range" },
+	["Bán Kính Near"] = { vi = "Bán Kính Near", en = "Near Radius" },
+	["Tốc Độ Di Chuyển"] = { vi = "Tốc Độ Di Chuyển", en = "Move Speed" },
+	["Hiện Visual Hitbox"] = { vi = "Hiện Visual Hitbox", en = "Show Visual Hitbox" },
+	["Lưu Cấu Hình Ngay"] = { vi = "Lưu Cấu Hình Ngay", en = "Save Config Now" },
+	["Đã lưu cấu hình vào "] = { vi = "Đã lưu cấu hình vào ", en = "Saved config to " },
+	[" Xài Chiêu"] = { vi = " Xài Chiêu", en = " Auto Skills" },
+	["% Máu Quái ("] = { vi = "% Máu Quái (", en = "Mob HP % (" },
+	[" Phím "] = { vi = " Phím ", en = " Key " },
+}
+
+local function T(text)
+	local pair = LangPairs[text]
+	if pair then
+		return CurrentLanguage == "English" and pair.en or pair.vi
+	end
+	return text
+end
+
 local Defaults = {
-    FastAttackMode = "Mode 2",
-    FastAttackMobs = false,
-    GunM1Mobs = false,
-    AutoV4 = false,
-    Theme = "Dark",
+	Language = CurrentLanguage,
+	FastAttackMode = "Mode 2",
+	FastAttackMobs = false,
+	GunM1Mobs = false,
+	AutoV4 = false,
+	Theme = "Dark",
 
-    -- Chuyển từ script Capri Farm trước vào WindUI
-    WeaponType = "Melee",
-    SelectedMob = nil,
-    AutoSelected = false,
-    AutoNear = false,
-    SilentNPCEnabled = false,
-    SilentMaxDist = 700,
-    SilentPrediction = 0.165,
-    BringEnabled = true,
-    BringMode = "Mixed / All", -- "Mixed / All" hoặc "Same Name"
-    BringRange = 350,
-    NearRange = 700,
-    FarmHeight = 24,
-    TweenSpeed = 350,
-    VisualHitbox = true,
+	WeaponType = "Melee",
+	SelectedMob = nil,
+	AutoSelected = false,
+	AutoNear = false,
+	SilentNPCEnabled = false,
+	SilentMaxDist = 700,
+	SilentPrediction = 0.165,
+	BringEnabled = true,
+	BringMode = "Mixed / All",
+	BringRange = 350,
+	NearRange = 700,
+	FarmHeight = 24,
+	FarmHeightMode = "Uper",
+	TweenSpeed = 350,
+	VisualHitbox = true,
 
-    MeleeMasteryEnabled = false,
-    MeleeSkillHP = 30,
-    MeleeSelectedKeys = { Z = true, X = true, C = true },
+	MeleeMasteryEnabled = false,
+	MeleeSkillHP = 30,
+	MeleeSelectedKeys = { Z = true, X = true, C = true },
 
-    SwordMasteryEnabled = false,
-    SwordSkillHP = 30,
-    SwordSelectedKeys = { Z = true, X = true },
+	SwordMasteryEnabled = false,
+	SwordSkillHP = 30,
+	SwordSelectedKeys = { Z = true, X = true },
 
-    GunMasteryEnabled = false,
-    GunSkillHP = 30,
-    GunSelectedKeys = { Z = true, X = true },
+	GunMasteryEnabled = false,
+	GunSkillHP = 30,
+	GunSelectedKeys = { Z = true, X = true },
 
-    FruitMasteryEnabled = false,
-    FruitSkillHP = 30,
-    FruitSelectedKeys = { Z = true, X = true, C = true, V = true },
+	FruitMasteryEnabled = false,
+	FruitSkillHP = 30,
+	FruitSelectedKeys = { Z = true, X = true, C = true, V = true, F = true },
 }
 
 local function CloneValue(v)
-    if type(v) == "table" then
-        local copy = {}
-        for k, val in pairs(v) do
-            copy[k] = CloneValue(val)
-        end
-        return copy
-    end
-    return v
+	if type(v) == "table" then
+		local copy = {}
+		for k, val in pairs(v) do
+			copy[k] = CloneValue(val)
+		end
+		return copy
+	end
+	return v
 end
 
 for key, defaultValue in pairs(Defaults) do
-    if _G[key] == nil then
-        _G[key] = CloneValue(defaultValue)
-    end
+	if _G[key] == nil then
+		_G[key] = CloneValue(defaultValue)
+	end
 end
 
 local function BuildSkillList(keyMap, keyList)
-    local out = {}
-    if type(keyMap) ~= "table" then return out end
-    for _, k in ipairs(keyList) do
-        if keyMap[k] then
-            table.insert(out, k)
-        end
-    end
-    return out
+	local out = {}
+	if type(keyMap) ~= "table" then return out end
+	for _, k in ipairs(keyList) do
+		if keyMap[k] then
+			table.insert(out, k)
+		end
+	end
+	return out
 end
 
 local function SyncSkillGlobals()
-    _G.MeleeSkills = BuildSkillList(_G.MeleeSelectedKeys, MELEE_KEYS)
-    _G.SwordSkills = BuildSkillList(_G.SwordSelectedKeys, SHORT_WEAPON_KEYS)
-    _G.GunSkills = BuildSkillList(_G.GunSelectedKeys, SHORT_WEAPON_KEYS)
-    _G.FruitSkills = BuildSkillList(_G.FruitSelectedKeys, FRUIT_KEYS)
+	_G.MeleeSkills = BuildSkillList(_G.MeleeSelectedKeys, MELEE_KEYS)
+	_G.SwordSkills = BuildSkillList(_G.SwordSelectedKeys, SHORT_WEAPON_KEYS)
+	_G.GunSkills = BuildSkillList(_G.GunSelectedKeys, SHORT_WEAPON_KEYS)
+	_G.FruitSkills = BuildSkillList(_G.FruitSelectedKeys, FRUIT_KEYS)
 end
 
 SyncSkillGlobals()
 
 local function CollectConfig()
-    local data = {}
-    for key in pairs(Defaults) do
-        data[key] = CloneValue(_G[key])
-    end
-    return data
+	local data = {}
+	for key in pairs(Defaults) do
+		data[key] = CloneValue(_G[key])
+	end
+	data.Language = CurrentLanguage
+	return data
 end
 
 local function SaveConfig()
-    if typeof(writefile) ~= "function" then return end
-    pcall(function()
-        writefile(CONFIG_FILE, HttpService:JSONEncode(CollectConfig()))
-    end)
+	if typeof(writefile) ~= "function" then return end
+	pcall(function()
+		writefile(CONFIG_FILE, HttpService:JSONEncode(CollectConfig()))
+	end)
 end
 
 local function LoadConfig()
-    if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return end
-    if not isfile(CONFIG_FILE) then return end
-    local ok, decoded = pcall(function()
-        return HttpService:JSONDecode(readfile(CONFIG_FILE))
-    end)
-    if ok and type(decoded) == "table" then
-        for key, defaultValue in pairs(Defaults) do
-            if decoded[key] ~= nil then
-                if type(defaultValue) == "table" and type(decoded[key]) == "table" then
-                    local merged = CloneValue(defaultValue)
-                    for k, v in pairs(decoded[key]) do
-                        merged[k] = v
-                    end
-                    _G[key] = merged
-                else
-                    _G[key] = decoded[key]
-                end
-            end
-        end
-        SyncSkillGlobals()
-    end
+	if typeof(isfile) ~= "function" or typeof(readfile) ~= "function" then return end
+	if not isfile(CONFIG_FILE) then return end
+	local ok, decoded = pcall(function()
+		return HttpService:JSONDecode(readfile(CONFIG_FILE))
+	end)
+	if ok and type(decoded) == "table" then
+		for key, defaultValue in pairs(Defaults) do
+			if decoded[key] ~= nil then
+				if type(defaultValue) == "table" and type(decoded[key]) == "table" then
+					local merged = CloneValue(defaultValue)
+					for k, v in pairs(decoded[key]) do
+						merged[k] = v
+					end
+					_G[key] = merged
+				else
+					_G[key] = decoded[key]
+				end
+			end
+		end
+		if decoded.Language then
+			CurrentLanguage = NormalizeLang(decoded.Language) or CurrentLanguage
+		end
+		SyncSkillGlobals()
+	end
 end
 
 LoadConfig()
 
 -- Anti-AFK
 pcall(function()
-    LocalPlayer.Idled:Connect(function()
-        VirtualUser:Button2Down(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
-        task.wait(0.4)
-        VirtualUser:Button2Up(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
-    end)
+	LocalPlayer.Idled:Connect(function()
+		VirtualUser:Button2Down(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
+		task.wait(0.4)
+		VirtualUser:Button2Up(Vector2.new(0, 0), Workspace.CurrentCamera.CFrame)
+	end)
 end)
 
-local WindUI = loadstring(game:HttpGet("https://rjr-loader.top/script/www"))()
+-- ==================== CAPRI SPLASH & WINDUI ====================
+local function GetCapriGuiRoot()
+	local root
+	pcall(function()
+		if type(gethui) == "function" then
+			root = gethui()
+		end
+	end)
+	if root then return root end
+	local ok, core = pcall(function() return CoreGui end)
+	if ok and core then return core end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function PlayWelcomeSplash()
+	local parent = GetCapriGuiRoot()
+	if not parent then return end
+	pcall(function()
+		local old = parent:FindFirstChild("CapriWelcomeSplash")
+		if old then old:Destroy() end
+	end)
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "CapriWelcomeSplash"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 200
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = parent
+
+	local card = Instance.new("Frame")
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.new(0.5, 0, 0.45, 0)
+	card.Size = UDim2.fromOffset(330, 114)
+	card.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
+	card.BackgroundTransparency = 1
+	card.BorderSizePixel = 0
+	card.Parent = gui
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
+
+	local stroke = Instance.new("UIStroke", card)
+	stroke.Thickness = 1.6
+	stroke.Color = Color3.fromRGB(45, 225, 120)
+	stroke.Transparency = 1
+
+	local accentBar = Instance.new("Frame")
+	accentBar.Position = UDim2.new(0, 0, 0, 0)
+	accentBar.Size = UDim2.new(1, 0, 0, 3)
+	accentBar.BackgroundColor3 = Color3.fromRGB(255, 65, 85)
+	accentBar.BorderSizePixel = 0
+	accentBar.Parent = card
+
+	local badge = Instance.new("TextLabel")
+	badge.BackgroundTransparency = 1
+	badge.Position = UDim2.new(0, 20, 0, 14)
+	badge.Size = UDim2.new(1, -40, 0, 18)
+	badge.Font = Enum.Font.GothamBold
+	badge.TextSize = 11
+	badge.TextXAlignment = Enum.TextXAlignment.Left
+	badge.TextColor3 = Color3.fromRGB(70, 245, 135)
+	badge.TextTransparency = 1
+	badge.Text = CurrentLanguage == "English" and "CAPRI HUB · COMBAT & FARM" or "CAPRI HUB · CHIẾN ĐẤU & FARM"
+	badge.Parent = card
+
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.new(0, 20, 0, 36)
+	title.Size = UDim2.new(1, -40, 0, 32)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 21
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = Color3.fromRGB(255, 255, 255)
+	title.TextTransparency = 1
+	title.Text = "Welcome to CapriHUB"
+	title.Parent = card
+
+	local sub = Instance.new("TextLabel")
+	sub.BackgroundTransparency = 1
+	sub.Position = UDim2.new(0, 20, 0, 72)
+	sub.Size = UDim2.new(1, -40, 0, 20)
+	sub.Font = Enum.Font.Gotham
+	sub.TextSize = 12
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.TextColor3 = Color3.fromRGB(255, 95, 110)
+	sub.TextTransparency = 1
+	sub.Text = CurrentLanguage == "English"
+		and ("Hello, " .. tostring(LocalPlayer.DisplayName or LocalPlayer.Name) .. " · Loading Capri GUI...")
+		or ("Xin chào, " .. tostring(LocalPlayer.DisplayName or LocalPlayer.Name) .. " · Đang mở Capri GUI...")
+	sub.Parent = card
+
+	TweenService:Create(card, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		BackgroundTransparency = 0.06,
+	}):Play()
+	TweenService:Create(stroke, TweenInfo.new(0.28), { Transparency = 0.15 }):Play()
+	for _, lbl in ipairs({ badge, title, sub }) do
+		TweenService:Create(lbl, TweenInfo.new(0.28), { TextTransparency = 0 }):Play()
+	end
+
+	task.delay(1.35, function()
+		TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+			Position = UDim2.new(0.5, 0, 0.45, 0),
+			BackgroundTransparency = 1,
+		}):Play()
+		TweenService:Create(stroke, TweenInfo.new(0.25), { Transparency = 1 }):Play()
+		for _, lbl in ipairs({ badge, title, sub }) do
+			TweenService:Create(lbl, TweenInfo.new(0.25), { TextTransparency = 1 }):Play()
+		end
+		task.wait(0.28)
+		pcall(function() gui:Destroy() end)
+	end)
+end
+
+local function LoadCapriWindUI()
+	if typeof(isfile) == "function" and typeof(readfile) == "function" and isfile("WindUI_Source.lua") then
+		local ok, lib = pcall(function()
+			return loadstring(readfile("WindUI_Source.lua"))()
+		end)
+		if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
+			return lib
+		end
+	end
+	local urls = {
+		"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+		"https://rjr-loader.top/script/www",
+	}
+	for _, url in ipairs(urls) do
+		local ok, lib = pcall(function()
+			return loadstring(game:HttpGet(url))()
+		end)
+		if ok and type(lib) == "table" and type(lib.CreateWindow) == "function" then
+			return lib
+		end
+	end
+	return nil
+end
+
+PlayWelcomeSplash()
+
+local WindUI = LoadCapriWindUI()
+if type(WindUI) ~= "table" or type(WindUI.CreateWindow) ~= "function" then
+	warn("[Capri Hub] Failed to load WindUI.")
+	return
+end
+
 local themes = WindUI:GetThemes()
 if not themes[_G.Theme] then
-    _G.Theme = "Dark"
+	_G.Theme = "Dark"
 end
 WindUI:SetTheme(_G.Theme)
 
 local Window = WindUI:CreateWindow({
-    Title = "Capri Menu",
-    Author = "Custom Module",
-    Folder = "WindUI",
-    Size = UDim2.fromOffset(520, 380),
-    Theme = _G.Theme,
-    HideSearchBar = true,
-    ToggleKey = Enum.KeyCode.G,
+	Title = "Capri Hub",
+	Author = "Capri · Combat & Farm",
+	Folder = "CapriHubCombat",
+	Size = UDim2.fromOffset(540, 400),
+	Theme = _G.Theme,
+	HideSearchBar = true,
+	ToggleKey = Enum.KeyCode.G,
+	OpenButton = {
+		Title = "Capri",
+		CornerRadius = UDim.new(1, 0),
+		StrokeThickness = 2.5,
+		Enabled = true,
+		OnlyMobile = false,
+		Draggable = true,
+		OnlyIcon = false,
+		Color = ColorSequence.new(
+			Color3.fromRGB(35, 225, 115),
+			Color3.fromRGB(255, 65, 85)
+		),
+	},
 })
 
-local MainTab = Window:Tab({ Title = "Main" })
-local SettingTab = Window:Tab({ Title = "Setting" })
-local MasteryTab = Window:Tab({ Title = "Mastery" })
+local MainTab = Window:Tab({ Title = "Capri Main" })
+local SettingTab = Window:Tab({ Title = "Capri Setting" })
+local MasteryTab = Window:Tab({ Title = "Capri Mastery" })
 
 local function Bind(key, callback)
-    return function(value)
-        _G[key] = value
-        if callback then
-            callback(value)
-        end
-        SaveConfig()
-    end
+	return function(value)
+		_G[key] = value
+		if callback then
+			callback(value)
+		end
+		SaveConfig()
+	end
 end
 
 -- Trạng thái dùng chung giữa Combat, Farm, Bring & Silent NPC
@@ -182,927 +393,955 @@ local currentNPCTargetPart = nil
 local lastSkillCast = 0
 
 local function GetChar()
-    return LocalPlayer.Character
+	return LocalPlayer.Character
 end
 
 local function GetHRP()
-    local char = GetChar()
-    return char and char:FindFirstChild("HumanoidRootPart")
+	local char = GetChar()
+	return char and char:FindFirstChild("HumanoidRootPart")
 end
 
 local function GetHum()
-    local char = GetChar()
-    return char and char:FindFirstChildOfClass("Humanoid")
+	local char = GetChar()
+	return char and char:FindFirstChildOfClass("Humanoid")
 end
 
 local function IsAliveMob(mob)
-    if not mob or not mob.Parent then return false end
-    if Players:GetPlayerFromCharacter(mob) then return false end
-    local hum = mob:FindFirstChildOfClass("Humanoid")
-    local hrp = mob:FindFirstChild("HumanoidRootPart")
-    return hum and hrp and hum.Health > 0
+	if not mob or not mob.Parent then return false end
+	if Players:GetPlayerFromCharacter(mob) then return false end
+	local hum = mob:FindFirstChildOfClass("Humanoid")
+	local hrp = mob:FindFirstChild("HumanoidRootPart")
+	return hum and hrp and hum.Health > 0
 end
 
 local function GetMobHPPercent(mob)
-    if not IsAliveMob(mob) then return 0 end
-    local hum = mob:FindFirstChildOfClass("Humanoid")
-    if not hum or hum.MaxHealth <= 0 then return 100 end
-    return (hum.Health / hum.MaxHealth) * 100
+	if not IsAliveMob(mob) then return 0 end
+	local hum = mob:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.MaxHealth <= 0 then return 100 end
+	return (hum.Health / hum.MaxHealth) * 100
+end
+
+local function GetFarmPosition(targetMob, anchorPos)
+	local basePos = anchorPos
+	if IsAliveMob(targetMob) and targetMob:FindFirstChild("HumanoidRootPart") then
+		basePos = targetMob.HumanoidRootPart.Position
+	end
+	if not basePos then return nil end
+
+	local dist = math.max(tonumber(_G.FarmHeight) or 0, 0)
+	local mode = _G.FarmHeightMode or "Uper"
+
+	if mode == "Under" then
+		return basePos - Vector3.new(0, dist, 0)
+	elseif mode == "Behind" then
+		local lookDir = Vector3.new(0, 0, -1)
+		if IsAliveMob(targetMob) and targetMob:FindFirstChild("HumanoidRootPart") then
+			local lv = targetMob.HumanoidRootPart.CFrame.LookVector
+			local flat = Vector3.new(lv.X, 0, lv.Z)
+			if flat.Magnitude > 0.01 then
+				lookDir = flat.Unit
+			end
+		end
+		local offsetDist = dist > 0 and dist or 6
+		return basePos - (lookDir * offsetDist)
+	else
+		return basePos + Vector3.new(0, dist, 0)
+	end
 end
 
 local function FindNearestMob(maxDist, onlyName)
-    local hrp = GetHRP()
-    if not hrp then return nil end
-    local enemies = Workspace:FindFirstChild("Enemies")
-    if not enemies then return nil end
+	local hrp = GetHRP()
+	if not hrp then return nil end
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if not enemies then return nil end
 
-    local bestMob = nil
-    local bestDist = maxDist or math.huge
+	local bestMob = nil
+	local bestDist = maxDist or math.huge
 
-    for _, mob in ipairs(enemies:GetChildren()) do
-        if IsAliveMob(mob) and (not onlyName or mob.Name == onlyName) then
-            local d = (mob.HumanoidRootPart.Position - hrp.Position).Magnitude
-            if d < bestDist then
-                bestDist = d
-                bestMob = mob
-            end
-        end
-    end
+	for _, mob in ipairs(enemies:GetChildren()) do
+		if IsAliveMob(mob) and (not onlyName or mob.Name == onlyName) then
+			local d = (mob.HumanoidRootPart.Position - hrp.Position).Magnitude
+			if d < bestDist then
+				bestDist = d
+				bestMob = mob
+			end
+		end
+	end
 
-    return bestMob
+	return bestMob
 end
 
 local VisualFolder = Workspace:FindFirstChild("CapriVisualHitboxes")
 if not VisualFolder then
-    VisualFolder = Instance.new("Folder")
-    VisualFolder.Name = "CapriVisualHitboxes"
-    VisualFolder.Parent = Workspace
+	VisualFolder = Instance.new("Folder")
+	VisualFolder.Name = "CapriVisualHitboxes"
+	VisualFolder.Parent = Workspace
 end
 
 local function ClearVisualHitboxes()
-    pcall(function()
-        VisualFolder:ClearAllChildren()
-    end)
+	pcall(function()
+		VisualFolder:ClearAllChildren()
+	end)
 end
 
 local function UpdateVisualHitbox(mobModel, anchorCFrame)
-    if not _G.VisualHitbox or not mobModel or not mobModel.Parent or not anchorCFrame then
-        return
-    end
+	if not _G.VisualHitbox or not mobModel or not mobModel.Parent or not anchorCFrame then
+		return
+	end
 
-    local visName = "Vis_" .. tostring(mobModel:GetDebugId())
-    local boxPart = VisualFolder:FindFirstChild(visName)
-    if not boxPart then
-        boxPart = Instance.new("Part")
-        boxPart.Name = visName
-        boxPart.Anchored = true
-        boxPart.CanCollide = false
-        boxPart.CanTouch = false
-        boxPart.CanQuery = false
-        boxPart.Massless = true
-        boxPart.Material = Enum.Material.ForceField
-        boxPart.Color = Color3.fromRGB(255, 85, 130)
-        boxPart.Transparency = 0.78
-        boxPart.Size = Vector3.new(10, 10, 10)
+	local visName = "Vis_" .. tostring(mobModel:GetDebugId())
+	local boxPart = VisualFolder:FindFirstChild(visName)
+	if not boxPart then
+		boxPart = Instance.new("Part")
+		boxPart.Name = visName
+		boxPart.Anchored = true
+		boxPart.CanCollide = false
+		boxPart.CanTouch = false
+		boxPart.CanQuery = false
+		boxPart.Massless = true
+		boxPart.Material = Enum.Material.ForceField
+		boxPart.Color = Color3.fromRGB(45, 225, 120)
+		boxPart.Transparency = 0.78
+		boxPart.Size = Vector3.new(10, 10, 10)
 
-        local adorn = Instance.new("SelectionBox")
-        adorn.Name = "Outline"
-        adorn.Color3 = Color3.fromRGB(255, 105, 155)
-        adorn.LineThickness = 0.04
-        adorn.Adornee = boxPart
-        adorn.Parent = boxPart
+		local adorn = Instance.new("SelectionBox")
+		adorn.Name = "Outline"
+		adorn.Color3 = Color3.fromRGB(255, 75, 95)
+		adorn.LineThickness = 0.04
+		adorn.Adornee = boxPart
+		adorn.Parent = boxPart
 
-        boxPart.Parent = VisualFolder
-    end
+		boxPart.Parent = VisualFolder
+	end
 
-    boxPart.CFrame = anchorCFrame
+	boxPart.CFrame = anchorCFrame
 end
 
 local function ClearTelePart()
-    local char = GetChar()
-    if char and char:FindFirstChild("PartTele") then
-        pcall(function() char.PartTele:Destroy() end)
-    end
+	local char = GetChar()
+	if char and char:FindFirstChild("PartTele") then
+		pcall(function() char.PartTele:Destroy() end)
+	end
 end
 
 local function StopMovement()
-    isTweening = false
-    activeAnchorPos = nil
-    currentFarmTarget = nil
-    currentNPCTargetPart = nil
-    ClearVisualHitboxes()
-    if CurrentTween then
-        pcall(function() CurrentTween:Cancel() end)
-        CurrentTween = nil
-    end
-    ClearTelePart()
-    local hrp = GetHRP()
-    if hrp then
-        hrp.AssemblyLinearVelocity = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-        if hrp:FindFirstChild("BodyClip") then
-            pcall(function() hrp.BodyClip:Destroy() end)
-        end
-    end
+	isTweening = false
+	activeAnchorPos = nil
+	currentFarmTarget = nil
+	currentNPCTargetPart = nil
+	ClearVisualHitboxes()
+	if CurrentTween then
+		pcall(function() CurrentTween:Cancel() end)
+		CurrentTween = nil
+	end
+	ClearTelePart()
+	local hrp = GetHRP()
+	if hrp then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		if hrp:FindFirstChild("BodyClip") then
+			pcall(function() hrp.BodyClip:Destroy() end)
+		end
+	end
 end
 
 -- ==================== SILENT NPC ====================
 local function SelectSilentNPCTarget()
-    if not _G.SilentNPCEnabled then
-        return nil
-    end
+	if not _G.SilentNPCEnabled then
+		return nil
+	end
 
-    if IsAliveMob(currentFarmTarget) then
-        local hrp = currentFarmTarget:FindFirstChild("HumanoidRootPart")
-        local myRoot = GetHRP()
-        if hrp and (not myRoot or (hrp.Position - myRoot.Position).Magnitude <= math.max(_G.SilentMaxDist or 700, _G.NearRange or 700)) then
-            return hrp
-        end
-    end
+	if IsAliveMob(currentFarmTarget) then
+		local hrp = currentFarmTarget:FindFirstChild("HumanoidRootPart")
+		local myRoot = GetHRP()
+		if hrp and (not myRoot or (hrp.Position - myRoot.Position).Magnitude <= math.max(_G.SilentMaxDist or 700, _G.NearRange or 700)) then
+			return hrp
+		end
+	end
 
-    local root = GetHRP()
-    if not root then return nil end
+	local root = GetHRP()
+	if not root then return nil end
 
-    local maxRange = math.max(_G.SilentMaxDist or 700, _G.NearRange or 700)
-    local bestPart = nil
-    local shortest = maxRange
+	local maxRange = math.max(_G.SilentMaxDist or 700, _G.NearRange or 700)
+	local bestPart = nil
+	local shortest = maxRange
 
-    local potential = {}
-    local enemies = Workspace:FindFirstChild("Enemies")
-    if enemies then
-        for _, e in ipairs(enemies:GetChildren()) do
-            table.insert(potential, e)
-        end
-    end
-    for _, obj in ipairs(Workspace:GetChildren()) do
-        if obj:IsA("Model") and obj ~= GetChar() then
-            local hum = obj:FindFirstChildOfClass("Humanoid")
-            local hrp = obj:FindFirstChild("HumanoidRootPart")
-            if hum and hrp and not Players:GetPlayerFromCharacter(obj) then
-                table.insert(potential, obj)
-            end
-        end
-    end
+	local potential = {}
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if enemies then
+		for _, e in ipairs(enemies:GetChildren()) do
+			table.insert(potential, e)
+		end
+	end
+	for _, obj in ipairs(Workspace:GetChildren()) do
+		if obj:IsA("Model") and obj ~= GetChar() then
+			local hum = obj:FindFirstChildOfClass("Humanoid")
+			local hrp = obj:FindFirstChild("HumanoidRootPart")
+			if hum and hrp and not Players:GetPlayerFromCharacter(obj) then
+				table.insert(potential, obj)
+			end
+		end
+	end
 
-    for _, char in ipairs(potential) do
-        local hPart = char:FindFirstChild("HumanoidRootPart")
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hPart and hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(char) then
-            local mag = (hPart.Position - root.Position).Magnitude
-            if mag <= maxRange and mag < shortest then
-                shortest = mag
-                bestPart = hPart
-            end
-        end
-    end
+	for _, char in ipairs(potential) do
+		local hPart = char:FindFirstChild("HumanoidRootPart")
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if hPart and hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(char) then
+			local mag = (hPart.Position - root.Position).Magnitude
+			if mag <= maxRange and mag < shortest then
+				shortest = mag
+				bestPart = hPart
+			end
+		end
+	end
 
-    return bestPart
+	return bestPart
 end
 
 task.spawn(function()
-    while task.wait(0.1) do
-        currentNPCTargetPart = SelectSilentNPCTarget()
-    end
+	while task.wait(0.1) do
+		currentNPCTargetPart = SelectSilentNPCTarget()
+	end
 end)
 
 local oldNamecall
 pcall(function()
-    if hookmetamethod and getnamecallmethod then
-        oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-            local method = getnamecallmethod()
-            local args = { ... }
-            if not checkcaller() and _G.SilentNPCEnabled and currentNPCTargetPart and currentNPCTargetPart.Parent then
-                if method == "FireServer" or method == "InvokeServer" then
-                    local vel = currentNPCTargetPart.AssemblyLinearVelocity or currentNPCTargetPart.Velocity or Vector3.zero
-                    local pred = currentNPCTargetPart.Position + (vel * (_G.SilentPrediction or 0.165))
-                    for i, v in ipairs(args) do
-                        if typeof(v) == "Vector3" then
-                            args[i] = pred
-                        elseif typeof(v) == "CFrame" then
-                            args[i] = CFrame.new(v.Position, pred)
-                        end
-                    end
-                    return oldNamecall(self, unpack(args))
-                end
-            end
-            return oldNamecall(self, ...)
-        end)
-    end
+	if hookmetamethod and getnamecallmethod then
+		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+			local method = getnamecallmethod()
+			local args = { ... }
+			if not checkcaller() and _G.SilentNPCEnabled and currentNPCTargetPart and currentNPCTargetPart.Parent then
+				if method == "FireServer" or method == "InvokeServer" then
+					local vel = currentNPCTargetPart.AssemblyLinearVelocity or currentNPCTargetPart.Velocity or Vector3.zero
+					local pred = currentNPCTargetPart.Position + (vel * (_G.SilentPrediction or 0.165))
+					for i, v in ipairs(args) do
+						if typeof(v) == "Vector3" then
+							args[i] = pred
+						elseif typeof(v) == "CFrame" then
+							args[i] = CFrame.new(v.Position, pred)
+						end
+					end
+					return oldNamecall(self, unpack(args))
+				end
+			end
+			return oldNamecall(self, ...)
+		end)
+	end
 end)
 
 -- ==================== HAKI, WEAPON & MASTERY ====================
 local function AutoHaki()
-    local char = GetChar()
-    if char and not char:FindFirstChild("HasBuso") then
-        local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-        local commF = remotes and remotes:FindFirstChild("CommF_")
-        if commF then
-            pcall(function()
-                commF:InvokeServer("Buso")
-            end)
-        end
-    end
+	local char = GetChar()
+	if char and not char:FindFirstChild("HasBuso") then
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local commF = remotes and remotes:FindFirstChild("CommF_")
+		if commF then
+			pcall(function()
+				commF:InvokeServer("Buso")
+			end)
+		end
+	end
 end
 
 local function GetWeaponByType(wType)
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local char = GetChar()
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	local char = GetChar()
 
-    local function findIn(container)
-        if not container then return nil end
-        for _, tool in ipairs(container:GetChildren()) do
-            if tool:IsA("Tool") and tool.ToolTip == wType then
-                return tool.Name
-            end
-        end
-        return nil
-    end
+	local function findIn(container)
+		if not container then return nil end
+		for _, tool in ipairs(container:GetChildren()) do
+			if tool:IsA("Tool") and tool.ToolTip == wType then
+				return tool.Name
+			end
+		end
+		return nil
+	end
 
-    return findIn(char) or findIn(backpack)
+	return findIn(char) or findIn(backpack)
 end
 
 local function GetActiveWeapon()
-    local wType = _G.WeaponType or "Melee"
-    return GetWeaponByType(wType) or wType
+	local wType = _G.WeaponType or "Melee"
+	return GetWeaponByType(wType) or wType
 end
 
 local function EquipWeapon(weaponName)
-    if not weaponName then return end
-    local char = GetChar()
-    local backpack = LocalPlayer:FindFirstChild("Backpack")
-    local hum = GetHum()
-    if not (char and backpack and hum) then return end
-    if char:FindFirstChild(weaponName) then return end
+	if not weaponName then return end
+	local char = GetChar()
+	local backpack = LocalPlayer:FindFirstChild("Backpack")
+	local hum = GetHum()
+	if not (char and backpack and hum) then return end
+	if char:FindFirstChild(weaponName) then return end
 
-    local tool = backpack:FindFirstChild(weaponName)
-    if not tool then
-        for _, item in ipairs(backpack:GetChildren()) do
-            if item:IsA("Tool") and (item.Name == weaponName or item.ToolTip == weaponName) then
-                tool = item
-                break
-            end
-        end
-    end
+	local tool = backpack:FindFirstChild(weaponName)
+	if not tool then
+		for _, item in ipairs(backpack:GetChildren()) do
+			if item:IsA("Tool") and (item.Name == weaponName or item.ToolTip == weaponName) then
+				tool = item
+				break
+			end
+		end
+	end
 
-    if tool then
-        pcall(function()
-            hum:EquipTool(tool)
-        end)
-    end
+	if tool then
+		pcall(function()
+			hum:EquipTool(tool)
+		end)
+	end
 end
 
 local function PressSkillKey(keyStr)
-    local keyCode = Enum.KeyCode[string.upper(tostring(keyStr))]
-    if not keyCode then return end
-    pcall(function()
-        VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-        task.wait(0.08)
-        VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-    end)
+	local keyCode = Enum.KeyCode[string.upper(tostring(keyStr))]
+	if not keyCode then return end
+	pcall(function()
+		VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
+		task.wait(0.08)
+		VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
+	end)
 end
 
 local function ResolveMasteryMode(targetMob)
-    if not IsAliveMob(targetMob) then
-        return nil, nil
-    end
+	if not IsAliveMob(targetMob) then
+		return nil, nil
+	end
 
-    local hpPct = GetMobHPPercent(targetMob)
-    local candidates = {
-        {
-            wType = "Blox Fruit",
-            enabled = _G.FruitMasteryEnabled,
-            hpLimit = _G.FruitSkillHP or 30,
-            skills = BuildSkillList(_G.FruitSelectedKeys, FRUIT_KEYS),
-        },
-        {
-            wType = "Melee",
-            enabled = _G.MeleeMasteryEnabled,
-            hpLimit = _G.MeleeSkillHP or 30,
-            skills = BuildSkillList(_G.MeleeSelectedKeys, MELEE_KEYS),
-        },
-        {
-            wType = "Sword",
-            enabled = _G.SwordMasteryEnabled,
-            hpLimit = _G.SwordSkillHP or 30,
-            skills = BuildSkillList(_G.SwordSelectedKeys, SHORT_WEAPON_KEYS),
-        },
-        {
-            wType = "Gun",
-            enabled = _G.GunMasteryEnabled,
-            hpLimit = _G.GunSkillHP or 30,
-            skills = BuildSkillList(_G.GunSelectedKeys, SHORT_WEAPON_KEYS),
-        },
-    }
+	local hpPct = GetMobHPPercent(targetMob)
+	local candidates = {
+		{
+			wType = "Blox Fruit",
+			enabled = _G.FruitMasteryEnabled,
+			hpLimit = _G.FruitSkillHP or 30,
+			skills = BuildSkillList(_G.FruitSelectedKeys, FRUIT_KEYS),
+		},
+		{
+			wType = "Melee",
+			enabled = _G.MeleeMasteryEnabled,
+			hpLimit = _G.MeleeSkillHP or 30,
+			skills = BuildSkillList(_G.MeleeSelectedKeys, MELEE_KEYS),
+		},
+		{
+			wType = "Sword",
+			enabled = _G.SwordMasteryEnabled,
+			hpLimit = _G.SwordSkillHP or 30,
+			skills = BuildSkillList(_G.SwordSelectedKeys, SHORT_WEAPON_KEYS),
+		},
+		{
+			wType = "Gun",
+			enabled = _G.GunMasteryEnabled,
+			hpLimit = _G.GunSkillHP or 30,
+			skills = BuildSkillList(_G.GunSelectedKeys, SHORT_WEAPON_KEYS),
+		},
+	}
 
-    for _, item in ipairs(candidates) do
-        if item.enabled and (hpPct <= item.hpLimit) and (#item.skills > 0) and GetWeaponByType(item.wType) then
-            return item.wType, item.skills
-        end
-    end
+	for _, item in ipairs(candidates) do
+		if item.enabled and (hpPct <= item.hpLimit) and (#item.skills > 0) and GetWeaponByType(item.wType) then
+			return item.wType, item.skills
+		end
+	end
 
-    return nil, nil
+	return nil, nil
 end
 
 local function TryMasterySkills(targetMob)
-    if not IsAliveMob(targetMob) then
-        return false
-    end
+	if not IsAliveMob(targetMob) then
+		return false
+	end
 
-    local masteryWeaponType, skills = ResolveMasteryMode(targetMob)
-    if not masteryWeaponType or not skills then
-        return false
-    end
+	local masteryWeaponType, skills = ResolveMasteryMode(targetMob)
+	if not masteryWeaponType or not skills then
+		return false
+	end
 
-    local targetToolName = GetWeaponByType(masteryWeaponType)
-    if targetToolName then
-        EquipWeapon(targetToolName)
-    end
+	local targetToolName = GetWeaponByType(masteryWeaponType)
+	if targetToolName then
+		EquipWeapon(targetToolName)
+	end
 
-    if UserInputService:GetFocusedTextBox() then
-        return true
-    end
+	if UserInputService:GetFocusedTextBox() then
+		return true
+	end
 
-    local now = os.clock()
-    if now - lastSkillCast < 0.4 then
-        return true
-    end
-    lastSkillCast = now
+	local now = os.clock()
+	if now - lastSkillCast < 0.4 then
+		return true
+	end
+	lastSkillCast = now
 
-    for _, sk in ipairs(skills) do
-        if not IsAliveMob(targetMob) then break end
-        EquipWeapon(targetToolName)
-        PressSkillKey(sk)
-        task.wait(0.08)
-    end
+	for _, sk in ipairs(skills) do
+		if not IsAliveMob(targetMob) then break end
+		EquipWeapon(targetToolName)
+		PressSkillKey(sk)
+		task.wait(0.08)
+	end
 
-    return true
+	return true
 end
 
 local function AttackClick()
-    pcall(function()
-        VirtualUser:CaptureController()
-        VirtualUser:Button1Down(Vector2.new(1280, 672), Workspace.CurrentCamera.CFrame)
-        task.wait(0.02)
-        VirtualUser:Button1Up(Vector2.new(1280, 672), Workspace.CurrentCamera.CFrame)
-    end)
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:Button1Down(Vector2.new(1280, 672), Workspace.CurrentCamera.CFrame)
+		task.wait(0.02)
+		VirtualUser:Button1Up(Vector2.new(1280, 672), Workspace.CurrentCamera.CFrame)
+	end)
 end
 
 -- ==================== DI CHUYỂN & BRING MOBS ====================
 local function HoldStablePosition(desiredPos, lookAtPos)
-    local hrp = GetHRP()
-    local hum = GetHum()
-    if not (hrp and hum and hum.Health > 0) then return end
+	local hrp = GetHRP()
+	local hum = GetHum()
+	if not (hrp and hum and hum.Health > 0) then return end
 
-    hrp.AssemblyLinearVelocity = Vector3.zero
-    hrp.AssemblyAngularVelocity = Vector3.zero
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
 
-    local currentPos = hrp.Position
-    local smoothPos = currentPos:Lerp(desiredPos, 0.35)
-    if (desiredPos - currentPos).Magnitude < 0.35 then
-        smoothPos = desiredPos
-    end
+	local currentPos = hrp.Position
+	local smoothPos = currentPos:Lerp(desiredPos, 0.35)
+	if (desiredPos - currentPos).Magnitude < 0.35 then
+		smoothPos = desiredPos
+	end
 
-    if lookAtPos then
-        local flatLook = Vector3.new(lookAtPos.X, smoothPos.Y, lookAtPos.Z)
-        if (flatLook - smoothPos).Magnitude > 0.05 then
-            hrp.CFrame = CFrame.lookAt(smoothPos, flatLook)
-        else
-            hrp.CFrame = CFrame.new(smoothPos)
-        end
-    else
-        hrp.CFrame = CFrame.new(smoothPos)
-    end
+	if lookAtPos then
+		local flatLook = Vector3.new(lookAtPos.X, smoothPos.Y, lookAtPos.Z)
+		if (flatLook - smoothPos).Magnitude > 0.05 then
+			hrp.CFrame = CFrame.lookAt(smoothPos, flatLook)
+		else
+			hrp.CFrame = CFrame.new(smoothPos)
+		end
+	else
+		hrp.CFrame = CFrame.new(smoothPos)
+	end
 end
 
 local function MoveToCFrame(targetCF)
-    if not targetCF then return end
-    local char = GetChar()
-    local hum = GetHum()
-    local hrp = GetHRP()
-    if not (char and hum and hrp and hum.Health > 0) then return end
+	if not targetCF then return end
+	local char = GetChar()
+	local hum = GetHum()
+	local hrp = GetHRP()
+	if not (char and hum and hrp and hum.Health > 0) then return end
 
-    local dist = (targetCF.Position - hrp.Position).Magnitude
-    if dist <= 75 then
-        if CurrentTween then
-            pcall(function() CurrentTween:Cancel() end)
-            CurrentTween = nil
-        end
-        isTweening = false
-        ClearTelePart()
-        HoldStablePosition(targetCF.Position, activeAnchorPos)
-        return
-    end
+	local dist = (targetCF.Position - hrp.Position).Magnitude
+	if dist <= 75 then
+		if CurrentTween then
+			pcall(function() CurrentTween:Cancel() end)
+			CurrentTween = nil
+		end
+		isTweening = false
+		ClearTelePart()
+		HoldStablePosition(targetCF.Position, activeAnchorPos)
+		return
+	end
 
-    local part = char:FindFirstChild("PartTele")
-    if not part then
-        part = Instance.new("Part")
-        part.Name = "PartTele"
-        part.Size = Vector3.new(6, 1, 6)
-        part.Anchored = true
-        part.Transparency = 1
-        part.CanCollide = false
-        part.CFrame = CFrame.new(hrp.Position)
-        part.Parent = char
-    end
+	local part = char:FindFirstChild("PartTele")
+	if not part then
+		part = Instance.new("Part")
+		part.Name = "PartTele"
+		part.Size = Vector3.new(6, 1, 6)
+		part.Anchored = true
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CFrame = CFrame.new(hrp.Position)
+		part.Parent = char
+	end
 
-    isTweening = true
-    local speed = math.max(tonumber(_G.TweenSpeed) or 350, 80)
-    local duration = math.max(dist / speed, 0.04)
+	isTweening = true
+	local speed = math.max(tonumber(_G.TweenSpeed) or 350, 80)
+	local duration = math.max(dist / speed, 0.04)
 
-    if CurrentTween then
-        pcall(function() CurrentTween:Cancel() end)
-    end
+	if CurrentTween then
+		pcall(function() CurrentTween:Cancel() end)
+	end
 
-    CurrentTween = TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(targetCF.Position) })
-    CurrentTween:Play()
+	CurrentTween = TweenService:Create(part, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(targetCF.Position) })
+	CurrentTween:Play()
 
-    local elapsed = 0
-    while isTweening and elapsed < duration do
-        task.wait(0.03)
-        elapsed += 0.03
-        if not (_G.AutoSelected or _G.AutoNear) then
-            break
-        end
-        local curHRP = GetHRP()
-        if curHRP and part and part.Parent then
-            curHRP.AssemblyLinearVelocity = Vector3.zero
-            curHRP.AssemblyAngularVelocity = Vector3.zero
-            curHRP.CFrame = CFrame.new(part.Position)
-            if activeAnchorPos and (curHRP.Position - activeAnchorPos).Magnitude <= 75 then
-                break
-            end
-        end
-    end
+	local elapsed = 0
+	while isTweening and elapsed < duration do
+		task.wait(0.03)
+		elapsed += 0.03
+		if not (_G.AutoSelected or _G.AutoNear) then
+			break
+		end
+		local curHRP = GetHRP()
+		if curHRP and part and part.Parent then
+			curHRP.AssemblyLinearVelocity = Vector3.zero
+			curHRP.AssemblyAngularVelocity = Vector3.zero
+			curHRP.CFrame = CFrame.new(part.Position)
+			if activeAnchorPos and (curHRP.Position - activeAnchorPos).Magnitude <= 75 then
+				break
+			end
+		end
+	end
 
-    if CurrentTween then
-        pcall(function() CurrentTween:Cancel() end)
-        CurrentTween = nil
-    end
-    isTweening = false
-    ClearTelePart()
+	if CurrentTween then
+		pcall(function() CurrentTween:Cancel() end)
+		CurrentTween = nil
+	end
+	isTweening = false
+	ClearTelePart()
 end
 
 RunService.Stepped:Connect(function()
-    if _G.AutoSelected or _G.AutoNear then
-        local char = GetChar()
-        local hrp = GetHRP()
-        if hrp then
-            hrp.AssemblyLinearVelocity = Vector3.zero
-            hrp.AssemblyAngularVelocity = Vector3.zero
-            if not hrp:FindFirstChild("BodyClip") then
-                local bv = Instance.new("BodyVelocity")
-                bv.Name = "BodyClip"
-                bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-                bv.Velocity = Vector3.zero
-                bv.Parent = hrp
-            end
-        end
-        if char then
-            for _, v in ipairs(char:GetDescendants()) do
-                if v:IsA("BasePart") then
-                    v.CanCollide = false
-                end
-            end
-        end
-    else
-        local hrp = GetHRP()
-        if hrp and hrp:FindFirstChild("BodyClip") then
-            pcall(function() hrp.BodyClip:Destroy() end)
-        end
-    end
+	if _G.AutoSelected or _G.AutoNear then
+		local char = GetChar()
+		local hrp = GetHRP()
+		if hrp then
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			if not hrp:FindFirstChild("BodyClip") then
+				local bv = Instance.new("BodyVelocity")
+				bv.Name = "BodyClip"
+				bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+				bv.Velocity = Vector3.zero
+				bv.Parent = hrp
+			end
+		end
+		if char then
+			for _, v in ipairs(char:GetDescendants()) do
+				if v:IsA("BasePart") then
+					v.CanCollide = false
+				end
+			end
+		end
+	else
+		local hrp = GetHRP()
+		if hrp and hrp:FindFirstChild("BodyClip") then
+			pcall(function() hrp.BodyClip:Destroy() end)
+		end
+	end
 end)
 
 local function ScanMobs()
-    local hrp = GetHRP()
-    local enemies = Workspace:FindFirstChild("Enemies")
-    local counts = {}
-    local list = {}
+	local hrp = GetHRP()
+	local enemies = Workspace:FindFirstChild("Enemies")
+	local counts = {}
+	local list = {}
 
-    if enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            if IsAliveMob(mob) then
-                local ok = true
-                if hrp then
-                    ok = (mob.HumanoidRootPart.Position - hrp.Position).Magnitude <= 3000
-                end
-                if ok then
-                    if not counts[mob.Name] then
-                        counts[mob.Name] = 0
-                        table.insert(list, mob.Name)
-                    end
-                    counts[mob.Name] += 1
-                end
-            end
-        end
-    end
+	if enemies then
+		for _, mob in ipairs(enemies:GetChildren()) do
+			if IsAliveMob(mob) then
+				local ok = true
+				if hrp then
+					ok = (mob.HumanoidRootPart.Position - hrp.Position).Magnitude <= 3000
+				end
+				if ok then
+					if not counts[mob.Name] then
+						counts[mob.Name] = 0
+						table.insert(list, mob.Name)
+					end
+					counts[mob.Name] += 1
+				end
+			end
+		end
+	end
 
-    if #list == 0 and enemies then
-        for _, mob in ipairs(enemies:GetChildren()) do
-            if IsAliveMob(mob) then
-                if not counts[mob.Name] then
-                    counts[mob.Name] = 0
-                    table.insert(list, mob.Name)
-                end
-                counts[mob.Name] += 1
-            end
-        end
-    end
+	if #list == 0 and enemies then
+		for _, mob in ipairs(enemies:GetChildren()) do
+			if IsAliveMob(mob) then
+				if not counts[mob.Name] then
+					counts[mob.Name] = 0
+					table.insert(list, mob.Name)
+				end
+				counts[mob.Name] += 1
+			end
+		end
+	end
 
-    table.sort(list)
-    return list, counts
+	table.sort(list)
+	return list, counts
 end
 
 local function BringMobs(centerPos, targetName)
-    if not _G.BringEnabled or not centerPos then
-        ClearVisualHitboxes()
-        return
-    end
-    if not _G.VisualHitbox then
-        ClearVisualHitboxes()
-    end
+	if not _G.BringEnabled or not centerPos then
+		ClearVisualHitboxes()
+		return
+	end
+	if not _G.VisualHitbox then
+		ClearVisualHitboxes()
+	end
 
-    local enemies = Workspace:FindFirstChild("Enemies")
-    if not enemies then return end
+	local enemies = Workspace:FindFirstChild("Enemies")
+	if not enemies then return end
 
-    pcall(function()
-        sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
-    end)
+	pcall(function()
+		sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
+	end)
 
-    local isMixed = (_G.BringMode == "Mixed / All")
-    local maxRange = tonumber(_G.BringRange) or 350
-    local idx = 0
+	local isMixed = (_G.BringMode == "Mixed / All")
+	local maxRange = tonumber(_G.BringRange) or 350
+	local idx = 0
 
-    for _, mob in ipairs(enemies:GetChildren()) do
-        if IsAliveMob(mob) then
-            local canBring = isMixed or (targetName == nil) or (mob.Name == targetName)
-            if canBring then
-                local mhrp = mob.HumanoidRootPart
-                local mhum = mob.Humanoid
-                if (mhrp.Position - centerPos).Magnitude <= maxRange then
-                    idx += 1
-                    local angle = (idx % 8) * (math.pi / 4)
-                    local spread = Vector3.new(math.cos(angle) * 2.5, -2, math.sin(angle) * 2.5)
-                    local destCF = CFrame.new(centerPos + spread)
-                    pcall(function()
-                        mhum.WalkSpeed = 0
-                        mhum.JumpPower = 0
-                        mhrp.CanCollide = false
-                        mhrp.Anchored = false
-                        mhrp.AssemblyLinearVelocity = Vector3.zero
-                        mhrp.AssemblyAngularVelocity = Vector3.zero
-                        mhrp.Size = Vector3.new(2, 2, 1)
-                        mhrp.CFrame = destCF
-                    end)
-                    UpdateVisualHitbox(mob, destCF)
-                end
-            end
-        end
-    end
+	for _, mob in ipairs(enemies:GetChildren()) do
+		if IsAliveMob(mob) then
+			local canBring = isMixed or (targetName == nil) or (mob.Name == targetName)
+			if canBring then
+				local mhrp = mob.HumanoidRootPart
+				local mhum = mob.Humanoid
+				if (mhrp.Position - centerPos).Magnitude <= maxRange then
+					idx += 1
+					local angle = (idx % 8) * (math.pi / 4)
+					local spread = Vector3.new(math.cos(angle) * 2.5, -2, math.sin(angle) * 2.5)
+					local destCF = CFrame.new(centerPos + spread)
+					pcall(function()
+						mhum.WalkSpeed = 0
+						mhum.JumpPower = 0
+						mhrp.CanCollide = false
+						mhrp.Anchored = false
+						mhrp.AssemblyLinearVelocity = Vector3.zero
+						mhrp.AssemblyAngularVelocity = Vector3.zero
+						mhrp.Size = Vector3.new(2, 2, 1)
+						mhrp.CFrame = destCF
+					end)
+					UpdateVisualHitbox(mob, destCF)
+				end
+			end
+		end
+	end
 end
 
 -- ==================== 1. FAST ATTACK MOBS ====================
 do
-    local M1_RANGE = 500
-    local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
-    local RegisterAttack = Net:WaitForChild("RE/RegisterAttack")
-    local RegisterHit = Net:WaitForChild("RE/RegisterHit")
-    local RemoteSeed = Net:FindFirstChild("seed")
-    local State = { FoundRemote = nil, FoundRemoteId = nil }
+	local M1_RANGE = 500
+	local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+	local RegisterAttack = Net:WaitForChild("RE/RegisterAttack")
+	local RegisterHit = Net:WaitForChild("RE/RegisterHit")
+	local RemoteSeed = Net:FindFirstChild("seed")
+	local State = { FoundRemote = nil, FoundRemoteId = nil }
 
-    task.spawn(function()
-        local folders = {
-            ReplicatedStorage:FindFirstChild("Util"),
-            ReplicatedStorage:FindFirstChild("Common"),
-            ReplicatedStorage:FindFirstChild("Remotes"),
-            ReplicatedStorage:FindFirstChild("Assets"),
-            ReplicatedStorage:FindFirstChild("FX"),
-        }
-        local function inspect(child)
-            if child:IsA("RemoteEvent") and child:GetAttribute("Id") then
-                State.FoundRemote = child
-                State.FoundRemoteId = child:GetAttribute("Id")
-            end
-        end
-        for _, folder in ipairs(folders) do
-            if folder then
-                for _, child in ipairs(folder:GetChildren()) do
-                    inspect(child)
-                end
-                folder.ChildAdded:Connect(inspect)
-            end
-        end
-    end)
+	task.spawn(function()
+		local folders = {
+			ReplicatedStorage:FindFirstChild("Util"),
+			ReplicatedStorage:FindFirstChild("Common"),
+			ReplicatedStorage:FindFirstChild("Remotes"),
+			ReplicatedStorage:FindFirstChild("Assets"),
+			ReplicatedStorage:FindFirstChild("FX"),
+		}
+		local function inspect(child)
+			if child:IsA("RemoteEvent") and child:GetAttribute("Id") then
+				State.FoundRemote = child
+				State.FoundRemoteId = child:GetAttribute("Id")
+			end
+		end
+		for _, folder in ipairs(folders) do
+			if folder then
+				for _, child in ipairs(folder:GetChildren()) do
+					inspect(child)
+				end
+				folder.ChildAdded:Connect(inspect)
+			end
+		end
+	end)
 
-    local function GetMobTargets()
-        local char = LocalPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        local enemies = Workspace:FindFirstChild("Enemies")
-        if not root or not enemies then return {} end
+	local function GetMobTargets()
+		local char = LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local enemies = Workspace:FindFirstChild("Enemies")
+		if not root or not enemies then return {} end
 
-        local list = {}
-        local myPos = root.Position
-        for _, model in ipairs(enemies:GetChildren()) do
-            local tRoot = model:FindFirstChild("HumanoidRootPart")
-            local tHum = model:FindFirstChildOfClass("Humanoid")
-            if tRoot and tHum and tHum.Health > 0 then
-                if (tRoot.Position - myPos).Magnitude < M1_RANGE then
-                    table.insert(list, {
-                        Model = model,
-                        Root = tRoot,
-                        Head = model:FindFirstChild("Head") or tRoot,
-                    })
-                end
-            end
-        end
-        return list
-    end
+		local list = {}
+		local myPos = root.Position
+		for _, model in ipairs(enemies:GetChildren()) do
+			local tRoot = model:FindFirstChild("HumanoidRootPart")
+			local tHum = model:FindFirstChildOfClass("Humanoid")
+			if tRoot and tHum and tHum.Health > 0 then
+				if (tRoot.Position - myPos).Magnitude < M1_RANGE then
+					table.insert(list, {
+						Model = model,
+						Root = tRoot,
+						Head = model:FindFirstChild("Head") or tRoot,
+					})
+				end
+			end
+		end
+		return list
+	end
 
-    local function PerformMobAttack(useEncrypted)
-        local char = LocalPlayer.Character
-        if not char then return end
-        local hasTool = char:FindFirstChildOfClass("Tool") or char:FindFirstChild("EquippedWeapon")
-        if not hasTool then return end
+	local function PerformMobAttack(useEncrypted)
+		local char = LocalPlayer.Character
+		if not char then return end
+		local hasTool = char:FindFirstChildOfClass("Tool") or char:FindFirstChild("EquippedWeapon")
+		if not hasTool then return end
 
-        local targets = GetMobTargets()
-        if #targets == 0 then return end
+		local targets = GetMobTargets()
+		if #targets == 0 then return end
 
-        local hitList = {}
-        for _, target in ipairs(targets) do
-            table.insert(hitList, { target.Model, target.Root })
-        end
+		local hitList = {}
+		for _, target in ipairs(targets) do
+			table.insert(hitList, { target.Model, target.Root })
+		end
 
-        pcall(function()
-            RegisterAttack:FireServer(0)
-            RegisterHit:FireServer(targets[1].Head, hitList)
-        end)
+		pcall(function()
+			RegisterAttack:FireServer(0)
+			RegisterHit:FireServer(targets[1].Head, hitList)
+		end)
 
-        if useEncrypted and State.FoundRemote and State.FoundRemoteId then
-            pcall(function()
-                local seedVal = RemoteSeed and RemoteSeed:InvokeServer() or 1
-                local encId = bit32.bxor(State.FoundRemoteId + 909090, seedVal * 2)
-                local rawName = "RE/RegisterHit"
-                local shift = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
-                local encName = string.gsub(rawName, ".", function(c)
-                    return string.char(bit32.bxor(string.byte(c), shift))
-                end)
-                State.FoundRemote:FireServer(encName, encId, targets[1].Head, hitList)
-            end)
-        end
-    end
+		if useEncrypted and State.FoundRemote and State.FoundRemoteId then
+			pcall(function()
+				local seedVal = RemoteSeed and RemoteSeed:InvokeServer() or 1
+				local encId = bit32.bxor(State.FoundRemoteId + 909090, seedVal * 2)
+				local rawName = "RE/RegisterHit"
+				local shift = math.floor(Workspace:GetServerTimeNow() / 10 % 10) + 1
+				local encName = string.gsub(rawName, ".", function(c)
+					return string.char(bit32.bxor(string.byte(c), shift))
+				end)
+				State.FoundRemote:FireServer(encName, encId, targets[1].Head, hitList)
+			end)
+		end
+	end
 
-    task.spawn(function()
-        while true do
-            if not _G.FastAttackMobs then
-                task.wait(0.3)
-                continue
-            end
-            local t0 = tick()
-            pcall(PerformMobAttack, _G.FastAttackMode ~= "Mode 1")
-            task.wait(math.max(0.05 - (tick() - t0), 0.001))
-        end
-    end)
+	task.spawn(function()
+		while true do
+			if not _G.FastAttackMobs then
+				task.wait(0.3)
+				continue
+			end
+			local t0 = tick()
+			pcall(PerformMobAttack, _G.FastAttackMode ~= "Mode 1")
+			task.wait(math.max(0.05 - (tick() - t0), 0.001))
+		end
+	end)
 
-    MainTab:Dropdown({
-        Title = "Fast Attack Mode",
-        Values = { "Mode 1", "Mode 2" },
-        Value = _G.FastAttackMode,
-        Callback = Bind("FastAttackMode"),
-    })
+	MainTab:Dropdown({
+		Title = "Fast Attack Mode",
+		Values = { "Mode 1", "Mode 2" },
+		Value = _G.FastAttackMode,
+		Callback = Bind("FastAttackMode"),
+	})
 
-    MainTab:Toggle({
-        Title = "Fast Attack Mobs",
-        Value = _G.FastAttackMobs,
-        Callback = Bind("FastAttackMobs"),
-    })
+	MainTab:Toggle({
+		Title = "Fast Attack Mobs",
+		Value = _G.FastAttackMobs,
+		Callback = Bind("FastAttackMobs"),
+	})
 end
 
 -- ==================== 2. GUN M1 MOBS ====================
 do
-    local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
-    local ShootGunEvent = Net:WaitForChild("RE/ShootGunEvent")
-    local Validator2 = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Validator2")
-    local shootFunc, idx, dragonReady = nil, {}, false
+	local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+	local ShootGunEvent = Net:WaitForChild("RE/ShootGunEvent")
+	local Validator2 = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Validator2")
+	local shootFunc, idx, dragonReady = nil, {}, false
 
-    local LIMB_PARTS = {
-        "Head", "UpperTorso", "LowerTorso",
-        "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm",
-        "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
-        "HumanoidRootPart",
-    }
-    local VALID_SEA_ENEMIES = {
-        "Terrorshark", "Shark", "Piranha",
-        "Fish Crew Member", "Haunted Crew Member",
-        "FishBoat", "PirateBrigade", "PirateGrandBrigade",
-    }
+	local LIMB_PARTS = {
+		"Head", "UpperTorso", "LowerTorso",
+		"LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm",
+		"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg",
+		"HumanoidRootPart",
+	}
+	local VALID_SEA_ENEMIES = {
+		"Terrorshark", "Shark", "Piranha",
+		"Fish Crew Member", "Haunted Crew Member",
+		"FishBoat", "PirateBrigade", "PirateGrandBrigade",
+	}
 
-    local function getRandomLimb(character)
-        if not character then return nil end
-        local parts = {}
-        for _, name in ipairs(LIMB_PARTS) do
-            local p = character:FindFirstChild(name)
-            if p and p:IsA("BasePart") then
-                parts[#parts + 1] = p
-            end
-        end
-        return #parts > 0 and parts[math.random(1, #parts)] or character:FindFirstChild("HumanoidRootPart")
-    end
+	local function getRandomLimb(character)
+		if not character then return nil end
+		local parts = {}
+		for _, name in ipairs(LIMB_PARTS) do
+			local p = character:FindFirstChild(name)
+			if p and p:IsA("BasePart") then
+				parts[#parts + 1] = p
+			end
+		end
+		return #parts > 0 and parts[math.random(1, #parts)] or character:FindFirstChild("HumanoidRootPart")
+	end
 
-    local function initDragon()
-        if dragonReady then return end
-        local ok = pcall(function()
-            local cc = require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
-            for _, v in ipairs(debug.getupvalues(cc.Attack)) do
-                if type(v) == "function" then
-                    for i, uv in ipairs(debug.getupvalues(v)) do
-                        if uv == 727595 then
-                            shootFunc = v
-                            idx = {
-                                u25 = i - 3, u21 = i - 2, u24 = i - 1,
-                                u20 = i, u22 = i + 1, u23 = i + 2, u26 = i + 3,
-                            }
-                            break
-                        end
-                    end
-                    if shootFunc then break end
-                end
-            end
-        end)
-        if ok and shootFunc then
-            dragonReady = true
-        end
-    end
+	local function initDragon()
+		if dragonReady then return end
+		local ok = pcall(function()
+			local cc = require(ReplicatedStorage:WaitForChild("Controllers"):WaitForChild("CombatController"))
+			for _, v in ipairs(debug.getupvalues(cc.Attack)) do
+				if type(v) == "function" then
+					for i, uv in ipairs(debug.getupvalues(v)) do
+						if uv == 727595 then
+							shootFunc = v
+							idx = {
+								u25 = i - 3, u21 = i - 2, u24 = i - 1,
+								u20 = i, u22 = i + 1, u23 = i + 2, u26 = i + 3,
+							}
+							break
+						end
+					end
+					if shootFunc then break end
+				end
+			end
+		end)
+		if ok and shootFunc then
+			dragonReady = true
+		end
+	end
 
-    local function fireShot(pos, hit)
-        if not shootFunc then return end
-        local u20 = debug.getupvalue(shootFunc, idx.u20)
-        local u21 = debug.getupvalue(shootFunc, idx.u21)
-        local u22 = debug.getupvalue(shootFunc, idx.u22)
-        local u23 = debug.getupvalue(shootFunc, idx.u23)
-        local u24 = debug.getupvalue(shootFunc, idx.u24)
-        local u25 = debug.getupvalue(shootFunc, idx.u25)
-        local u26 = debug.getupvalue(shootFunc, idx.u26)
+	local function fireShot(pos, hit)
+		if not shootFunc then return end
+		local u20 = debug.getupvalue(shootFunc, idx.u20)
+		local u21 = debug.getupvalue(shootFunc, idx.u21)
+		local u22 = debug.getupvalue(shootFunc, idx.u22)
+		local u23 = debug.getupvalue(shootFunc, idx.u23)
+		local u24 = debug.getupvalue(shootFunc, idx.u24)
+		local u25 = debug.getupvalue(shootFunc, idx.u25)
+		local u26 = debug.getupvalue(shootFunc, idx.u26)
 
-        local u79 = u25 * u21
-        local u80 = (u24 * u21 + u25 * u20) % u22
-        u80 = (u80 * u22 + u79) % u23
-        u24 = math.floor(u80 / u22)
-        u25 = u80 - u24 * u22
-        u26 = u26 + 1
+		local u79 = u25 * u21
+		local u80 = (u24 * u21 + u25 * u20) % u22
+		u80 = (u80 * u22 + u79) % u23
+		u24 = math.floor(u80 / u22)
+		u25 = u80 - u24 * u22
+		u26 = u26 + 1
 
-        debug.setupvalue(shootFunc, idx.u24, u24)
-        debug.setupvalue(shootFunc, idx.u25, u25)
-        debug.setupvalue(shootFunc, idx.u26, u26)
+		debug.setupvalue(shootFunc, idx.u24, u24)
+		debug.setupvalue(shootFunc, idx.u25, u25)
+		debug.setupvalue(shootFunc, idx.u26, u26)
 
-        Validator2:FireServer(math.floor(u80 / u23 * 16777215), u26)
-        ShootGunEvent:FireServer(pos, { hit })
-    end
+		Validator2:FireServer(math.floor(u80 / u23 * 16777215), u26)
+		ShootGunEvent:FireServer(pos, { hit })
+	end
 
-    local function getAllPlayerBoatModels()
-        local models = {}
-        local boats = Workspace:FindFirstChild("Boats")
-        if boats then
-            for _, v in ipairs(boats:GetChildren()) do
-                local owner = v:FindFirstChild("Owner")
-                if owner and owner.Value and tostring(owner.Value) ~= "" then
-                    models[v.Name] = true
-                end
-            end
-        end
-        return models
-    end
+	local function getAllPlayerBoatModels()
+		local models = {}
+		local boats = Workspace:FindFirstChild("Boats")
+		if boats then
+			for _, v in ipairs(boats:GetChildren()) do
+				local owner = v:FindFirstChild("Owner")
+				if owner and owner.Value and tostring(owner.Value) ~= "" then
+					models[v.Name] = true
+				end
+			end
+		end
+		return models
+	end
 
-    local ATTACK_RANGE = 450
-    local function getClosestMobTarget()
-        local char = LocalPlayer.Character
-        local myHRP = char and char:FindFirstChild("HumanoidRootPart")
-        if not myHRP then return nil end
+	local ATTACK_RANGE = 450
+	local function getClosestMobTarget()
+		local char = LocalPlayer.Character
+		local myHRP = char and char:FindFirstChild("HumanoidRootPart")
+		if not myHRP then return nil end
 
-        local best, bestDist = nil, ATTACK_RANGE
-        local playerBoats = getAllPlayerBoatModels()
+		local best, bestDist = nil, ATTACK_RANGE
+		local playerBoats = getAllPlayerBoatModels()
 
-        local seaBeasts = Workspace:FindFirstChild("SeaBeasts")
-        if seaBeasts then
-            for _, e in ipairs(seaBeasts:GetChildren()) do
-                local hrp = e:FindFirstChild("HumanoidRootPart")
-                local hp = e:FindFirstChild("Health")
-                if hrp and hp and hp:IsA("ValueBase") and hp.Value > 0 then
-                    local seg = e:FindFirstChild("Leviathan Segment")
-                    if seg then
-                        local d = (seg.Position - myHRP.Position).Magnitude
-                        if d < bestDist then bestDist, best = d, seg end
-                    end
-                    local d = (hrp.Position - myHRP.Position).Magnitude
-                    if d < bestDist then
-                        bestDist, best = d, getRandomLimb(e) or hrp
-                    end
-                end
-            end
-        end
+		local seaBeasts = Workspace:FindFirstChild("SeaBeasts")
+		if seaBeasts then
+			for _, e in ipairs(seaBeasts:GetChildren()) do
+				local hrp = e:FindFirstChild("HumanoidRootPart")
+				local hp = e:FindFirstChild("Health")
+				if hrp and hp and hp:IsA("ValueBase") and hp.Value > 0 then
+					local seg = e:FindFirstChild("Leviathan Segment")
+					if seg then
+						local d = (seg.Position - myHRP.Position).Magnitude
+						if d < bestDist then bestDist, best = d, seg end
+					end
+					local d = (hrp.Position - myHRP.Position).Magnitude
+					if d < bestDist then
+						bestDist, best = d, getRandomLimb(e) or hrp
+					end
+				end
+			end
+		end
 
-        local enemies = Workspace:FindFirstChild("Enemies")
-        if enemies then
-            for _, e in ipairs(enemies:GetChildren()) do
-                if table.find(VALID_SEA_ENEMIES, e.Name) and not playerBoats[e.Name] then
-                    local engine = e:FindFirstChild("Engine")
-                    if engine and e:FindFirstChild("VehicleSeat") then
-                        local hp = e:FindFirstChild("Health")
-                        if hp and hp:IsA("ValueBase") and hp.Value > 0 then
-                            local d = (engine.Position - myHRP.Position).Magnitude
-                            if d < bestDist then bestDist, best = d, engine end
-                        end
-                    else
-                        local hrp = e:FindFirstChild("HumanoidRootPart")
-                        local hum = e:FindFirstChildOfClass("Humanoid")
-                        if hrp and hum and hum.Health > 0 then
-                            local d = (hrp.Position - myHRP.Position).Magnitude
-                            if d < bestDist then
-                                bestDist, best = d, getRandomLimb(e) or hrp
-                            end
-                        end
-                    end
-                end
-            end
-        end
+		local enemies = Workspace:FindFirstChild("Enemies")
+		if enemies then
+			for _, e in ipairs(enemies:GetChildren()) do
+				if table.find(VALID_SEA_ENEMIES, e.Name) and not playerBoats[e.Name] then
+					local engine = e:FindFirstChild("Engine")
+					if engine and e:FindFirstChild("VehicleSeat") then
+						local hp = e:FindFirstChild("Health")
+						if hp and hp:IsA("ValueBase") and hp.Value > 0 then
+							local d = (engine.Position - myHRP.Position).Magnitude
+							if d < bestDist then bestDist, best = d, engine end
+						end
+					else
+						local hrp = e:FindFirstChild("HumanoidRootPart")
+						local hum = e:FindFirstChildOfClass("Humanoid")
+						if hrp and hum and hum.Health > 0 then
+							local d = (hrp.Position - myHRP.Position).Magnitude
+							if d < bestDist then
+								bestDist, best = d, getRandomLimb(e) or hrp
+							end
+						end
+					end
+				end
+			end
+		end
 
-        local function scanNPC(node, depth)
-            if not node then return end
-            for _, enemy in ipairs(node:GetChildren()) do
-                local eHum = enemy:FindFirstChildOfClass("Humanoid")
-                local eRoot = enemy:FindFirstChild("HumanoidRootPart")
-                if eRoot and eHum and eHum.Health > 0 then
-                    local d = (eRoot.Position - myHRP.Position).Magnitude
-                    if d < bestDist then
-                        bestDist, best = d, getRandomLimb(enemy) or eRoot
-                    end
-                elseif depth < 3 and not enemy:IsA("BasePart") then
-                    scanNPC(enemy, depth + 1)
-                end
-            end
-        end
+		local function scanNPC(node, depth)
+			if not node then return end
+			for _, enemy in ipairs(node:GetChildren()) do
+				local eHum = enemy:FindFirstChildOfClass("Humanoid")
+				local eRoot = enemy:FindFirstChild("HumanoidRootPart")
+				if eRoot and eHum and eHum.Health > 0 then
+					local d = (eRoot.Position - myHRP.Position).Magnitude
+					if d < bestDist then
+						bestDist, best = d, getRandomLimb(enemy) or eRoot
+					end
+				elseif depth < 3 and not enemy:IsA("BasePart") then
+					scanNPC(enemy, depth + 1)
+				end
+			end
+		end
 
-        scanNPC(Workspace:FindFirstChild("Enemies"), 0)
-        scanNPC(Workspace:FindFirstChild("SeaEvents"), 0)
-        return best
-    end
+		scanNPC(Workspace:FindFirstChild("Enemies"), 0)
+		scanNPC(Workspace:FindFirstChild("SeaEvents"), 0)
+		return best
+	end
 
-    task.spawn(function()
-        while not dragonReady do
-            initDragon()
-            task.wait(1)
-        end
-        while task.wait() do
-            if not _G.GunM1Mobs then continue end
-            local char = LocalPlayer.Character
-            local tool = char and char:FindFirstChildOfClass("Tool")
-            if tool and tool.Name == "Dragonstorm" then
-                local target = getClosestMobTarget()
-                if target then
-                    fireShot(target.Position, target)
-                end
-            end
-        end
-    end)
+	task.spawn(function()
+		while not dragonReady do
+			initDragon()
+			task.wait(1)
+		end
+		while task.wait() do
+			if not _G.GunM1Mobs then continue end
+			local char = LocalPlayer.Character
+			local tool = char and char:FindFirstChildOfClass("Tool")
+			if tool and tool.Name == "Dragonstorm" then
+				local target = getClosestMobTarget()
+				if target then
+					fireShot(target.Position, target)
+				end
+			end
+		end
+	end)
 
-    MainTab:Toggle({
-        Title = "Gun M1 Mobs",
-        Value = _G.GunM1Mobs,
-        Callback = Bind("GunM1Mobs"),
-    })
+	MainTab:Toggle({
+		Title = "Gun M1 Mobs",
+		Value = _G.GunM1Mobs,
+		Callback = Bind("GunM1Mobs"),
+	})
 end
 
 -- ==================== 3. AUTO V4 ====================
 do
-    local function TurnOnV4()
-        local char = LocalPlayer.Character
-        if not char then return end
-        local energy = char:FindFirstChild("RaceEnergy")
-        local transformed = char:FindFirstChild("RaceTransformed")
-        if not energy or energy.Value < 1 or not transformed or transformed.Value then
-            return
-        end
-        local awakening = (LocalPlayer.Backpack and LocalPlayer.Backpack:FindFirstChild("Awakening"))
-            or char:FindFirstChild("Awakening")
-        if awakening and awakening:FindFirstChild("RemoteFunction") then
-            pcall(function()
-                awakening.RemoteFunction:InvokeServer(true)
-            end)
-        end
-    end
+	local function TurnOnV4()
+		local char = LocalPlayer.Character
+		if not char then return end
+		local energy = char:FindFirstChild("RaceEnergy")
+		local transformed = char:FindFirstChild("RaceTransformed")
+		if not energy or energy.Value < 1 or not transformed or transformed.Value then
+			return
+		end
+		local awakening = (LocalPlayer.Backpack and LocalPlayer.Backpack:FindFirstChild("Awakening"))
+			or char:FindFirstChild("Awakening")
+		if awakening and awakening:FindFirstChild("RemoteFunction") then
+			pcall(function()
+				awakening.RemoteFunction:InvokeServer(true)
+			end)
+		end
+	end
 
-    task.spawn(function()
-        while true do
-            if _G.AutoV4 then
-                pcall(TurnOnV4)
-            end
-            task.wait(1)
-        end
-    end)
+	task.spawn(function()
+		while true do
+			if _G.AutoV4 then
+				pcall(TurnOnV4)
+			end
+			task.wait(1)
+		end
+	end)
 
-    MainTab:Toggle({
-        Title = "Auto V4",
-        Value = _G.AutoV4,
-        Callback = Bind("AutoV4"),
-    })
+	MainTab:Toggle({
+		Title = "Auto V4",
+		Value = _G.AutoV4,
+		Callback = Bind("AutoV4"),
+	})
 end
 
 -- ==================== 4. FARM, BRING, SETTING & MASTERY UI ====================
@@ -1111,231 +1350,257 @@ local AutoSelectedToggle = nil
 local AutoNearToggle = nil
 
 local function RefreshMobList()
-    local list, counts = ScanMobs()
-    local values = (#list > 0) and list or { "Chưa có quái" }
-    if #list > 0 then
-        if not _G.SelectedMob or not table.find(list, _G.SelectedMob) then
-            _G.SelectedMob = list[1]
-        end
-    else
-        _G.SelectedMob = nil
-    end
+	local list, counts = ScanMobs()
+	local emptyLabel = T("Chưa có quái")
+	local values = (#list > 0) and list or { emptyLabel }
+	if #list > 0 then
+		if not _G.SelectedMob or not table.find(list, _G.SelectedMob) then
+			_G.SelectedMob = list[1]
+		end
+	else
+		_G.SelectedMob = nil
+	end
 
-    if MobDropdown then
-        pcall(function()
-            if MobDropdown.Refresh then
-                MobDropdown:Refresh(values, _G.SelectedMob or values[1])
-            elseif MobDropdown.SetValues then
-                MobDropdown:SetValues(values)
-                if _G.SelectedMob then
-                    MobDropdown:Set(_G.SelectedMob)
-                end
-            end
-        end)
-    end
+	if MobDropdown then
+		pcall(function()
+			if MobDropdown.Refresh then
+				MobDropdown:Refresh(values, _G.SelectedMob or values[1])
+			elseif MobDropdown.SetValues then
+				MobDropdown:SetValues(values)
+				if _G.SelectedMob then
+					MobDropdown:Set(_G.SelectedMob)
+				end
+			end
+		end)
+	end
 
-    if #list > 0 then
-        local summary = {}
-        for i = 1, math.min(#list, 3) do
-            local n = list[i]
-            table.insert(summary, n .. " (" .. tostring(counts[n]) .. ")")
-        end
-        pcall(function()
-            WindUI:Notify({
-                Title = "Quét Đảo",
-                Content = "Chọn: " .. tostring(_G.SelectedMob) .. " | " .. table.concat(summary, ", "),
-                Duration = 3,
-            })
-        end)
-    end
+	if #list > 0 then
+		local summary = {}
+		for i = 1, math.min(#list, 3) do
+			local n = list[i]
+			table.insert(summary, n .. " (" .. tostring(counts[n]) .. ")")
+		end
+		pcall(function()
+			WindUI:Notify({
+				Title = "Capri Hub · " .. T("Quét Đảo"),
+				Content = T("Chọn: ") .. tostring(_G.SelectedMob) .. " | " .. table.concat(summary, ", "),
+				Duration = 3,
+			})
+		end)
+	end
 end
 
 MainTab:Dropdown({
-    Title = "Vũ Khí Chính",
-    Values = { "Melee", "Sword", "Gun", "Blox Fruit" },
-    Value = _G.WeaponType,
-    Callback = Bind("WeaponType"),
+	Title = T("Vũ Khí Chính"),
+	Values = { "Melee", "Sword", "Gun", "Blox Fruit" },
+	Value = _G.WeaponType,
+	Callback = Bind("WeaponType"),
 })
 
 MobDropdown = MainTab:Dropdown({
-    Title = "Quái Đã Chọn",
-    Values = _G.SelectedMob and { _G.SelectedMob } or { "Chưa quét" },
-    Value = _G.SelectedMob or "Chưa quét",
-    Callback = function(v)
-        if v and v ~= "Chưa quét" and v ~= "Chưa có quái" then
-            _G.SelectedMob = v
-            SaveConfig()
-        end
-    end,
+	Title = T("Quái Đã Chọn"),
+	Values = _G.SelectedMob and { _G.SelectedMob } or { T("Chưa quét") },
+	Value = _G.SelectedMob or T("Chưa quét"),
+	Callback = function(v)
+		if v and v ~= T("Chưa quét") and v ~= T("Chưa có quái") and v ~= "Chưa quét" and v ~= "Chưa có quái" then
+			_G.SelectedMob = v
+			SaveConfig()
+		end
+	end,
 })
 
 MainTab:Button({
-    Title = "Quét Đảo Ngay (Scan Mobs)",
-    Callback = RefreshMobList,
+	Title = T("Quét Đảo Ngay (Scan Mobs)"),
+	Callback = RefreshMobList,
 })
 
 AutoSelectedToggle = MainTab:Toggle({
-    Title = "Auto Farm Quái Đã Chọn",
-    Value = _G.AutoSelected,
-    Callback = function(val)
-        _G.AutoSelected = val
-        if val and _G.AutoNear then
-            _G.AutoNear = false
-            pcall(function()
-                if AutoNearToggle and AutoNearToggle.Set then
-                    AutoNearToggle:Set(false)
-                end
-            end)
-        end
-        if not (_G.AutoSelected or _G.AutoNear) then
-            StopMovement()
-        end
-        SaveConfig()
-    end,
+	Title = T("Auto Farm Quái Đã Chọn"),
+	Value = _G.AutoSelected,
+	Callback = function(val)
+		_G.AutoSelected = val
+		if val and _G.AutoNear then
+			_G.AutoNear = false
+			pcall(function()
+				if AutoNearToggle and AutoNearToggle.Set then
+					AutoNearToggle:Set(false)
+				end
+			end)
+		end
+		if not (_G.AutoSelected or _G.AutoNear) then
+			StopMovement()
+		end
+		SaveConfig()
+	end,
 })
 
 AutoNearToggle = MainTab:Toggle({
-    Title = "Auto Farm Near",
-    Value = _G.AutoNear,
-    Callback = function(val)
-        _G.AutoNear = val
-        if val and _G.AutoSelected then
-            _G.AutoSelected = false
-            pcall(function()
-                if AutoSelectedToggle and AutoSelectedToggle.Set then
-                    AutoSelectedToggle:Set(false)
-                end
-            end)
-        end
-        if not (_G.AutoSelected or _G.AutoNear) then
-            StopMovement()
-        end
-        SaveConfig()
-    end,
+	Title = "Auto Farm Near",
+	Value = _G.AutoNear,
+	Callback = function(val)
+		_G.AutoNear = val
+		if val and _G.AutoSelected then
+			_G.AutoSelected = false
+			pcall(function()
+				if AutoSelectedToggle and AutoSelectedToggle.Set then
+					AutoSelectedToggle:Set(false)
+				end
+			end)
+		end
+		if not (_G.AutoSelected or _G.AutoNear) then
+			StopMovement()
+		end
+		SaveConfig()
+	end,
 })
 
 MainTab:Toggle({
-    Title = "Gom Quái (Bring Mobs)",
-    Value = _G.BringEnabled,
-    Callback = Bind("BringEnabled", function(val)
-        if not val then
-            ClearVisualHitboxes()
-        end
-    end),
+	Title = T("Gom Quái (Bring Mobs)"),
+	Value = _G.BringEnabled,
+	Callback = Bind("BringEnabled", function(val)
+		if not val then
+			ClearVisualHitboxes()
+		end
+	end),
 })
 
 MainTab:Dropdown({
-    Title = "Chế Độ Gom",
-    Values = { "Mixed / All", "Same Name" },
-    Value = _G.BringMode,
-    Callback = Bind("BringMode"),
+	Title = T("Chế Độ Gom"),
+	Values = { "Mixed / All", "Same Name" },
+	Value = _G.BringMode,
+	Callback = Bind("BringMode"),
 })
 
--- Tab Setting
-SettingTab:Toggle({
-    Title = "Silent NPC",
-    Value = _G.SilentNPCEnabled,
-    Callback = Bind("SilentNPCEnabled", function(val)
-        if not val then
-            currentNPCTargetPart = nil
-        else
-            currentNPCTargetPart = SelectSilentNPCTarget()
-        end
-    end),
-})
-
+-- Tab Capri Setting
 SettingTab:Dropdown({
-    Title = "Độ Cao Farm Quái",
-    Values = { "12", "18", "24", "32", "40" },
-    Value = tostring(_G.FarmHeight),
-    Callback = Bind("FarmHeight", function(v)
-        _G.FarmHeight = tonumber(v) or 24
-    end),
-})
-
-SettingTab:Dropdown({
-    Title = "Phạm Vi Gom Quái",
-    Values = { "150", "250", "350", "500", "700" },
-    Value = tostring(_G.BringRange),
-    Callback = Bind("BringRange", function(v)
-        _G.BringRange = tonumber(v) or 350
-    end),
-})
-
-SettingTab:Dropdown({
-    Title = "Bán Kính Near",
-    Values = { "400", "700", "1200", "2000" },
-    Value = tostring(_G.NearRange),
-    Callback = Bind("NearRange", function(v)
-        local n = tonumber(v) or 700
-        _G.NearRange = n
-        _G.SilentMaxDist = n
-    end),
-})
-
-SettingTab:Dropdown({
-    Title = "Tốc Độ Di Chuyển",
-    Values = { "200", "350", "500", "800" },
-    Value = tostring(_G.TweenSpeed),
-    Callback = Bind("TweenSpeed", function(v)
-        _G.TweenSpeed = tonumber(v) or 350
-    end),
+	Title = "Language / Ngôn ngữ",
+	Desc = "Vietnamese / English",
+	Values = { "Vietnamese", "English" },
+	Value = CurrentLanguage,
+	Callback = function(v)
+		CurrentLanguage = NormalizeLang(v) or "Vietnamese"
+		if getgenv then
+			getgenv().Language = CurrentLanguage
+		end
+		SaveConfig()
+	end,
 })
 
 SettingTab:Toggle({
-    Title = "Hiện Visual Hitbox",
-    Value = _G.VisualHitbox,
-    Callback = Bind("VisualHitbox", function(val)
-        if not val then
-            ClearVisualHitboxes()
-        end
-    end),
+	Title = "Silent NPC",
+	Value = _G.SilentNPCEnabled,
+	Callback = Bind("SilentNPCEnabled", function(val)
+		if not val then
+			currentNPCTargetPart = nil
+		else
+			currentNPCTargetPart = SelectSilentNPCTarget()
+		end
+	end),
+})
+
+SettingTab:Dropdown({
+	Title = T("Chế Độ Độ Cao Farm"),
+	Values = { "Uper", "Under", "Behind" },
+	Value = _G.FarmHeightMode or "Uper",
+	Callback = Bind("FarmHeightMode"),
+})
+
+SettingTab:Slider({
+	Title = T("Độ Cao Farm Quái"),
+	Step = 1,
+	Value = {
+		Min = 0,
+		Max = 80,
+		Default = math.clamp(tonumber(_G.FarmHeight) or 0, 0, 80),
+	},
+	Callback = Bind("FarmHeight", function(v)
+		_G.FarmHeight = tonumber(v) or 0
+	end),
+})
+
+SettingTab:Dropdown({
+	Title = T("Phạm Vi Gom Quái"),
+	Values = { "150", "250", "350", "500", "700" },
+	Value = tostring(_G.BringRange),
+	Callback = Bind("BringRange", function(v)
+		_G.BringRange = tonumber(v) or 350
+	end),
+})
+
+SettingTab:Dropdown({
+	Title = T("Bán Kính Near"),
+	Values = { "400", "700", "1200", "2000" },
+	Value = tostring(_G.NearRange),
+	Callback = Bind("NearRange", function(v)
+		local n = tonumber(v) or 700
+		_G.NearRange = n
+		_G.SilentMaxDist = n
+	end),
+})
+
+SettingTab:Dropdown({
+	Title = T("Tốc Độ Di Chuyển"),
+	Values = { "200", "350", "500", "800" },
+	Value = tostring(_G.TweenSpeed),
+	Callback = Bind("TweenSpeed", function(v)
+		_G.TweenSpeed = tonumber(v) or 350
+	end),
+})
+
+SettingTab:Toggle({
+	Title = T("Hiện Visual Hitbox"),
+	Value = _G.VisualHitbox,
+	Callback = Bind("VisualHitbox", function(val)
+		if not val then
+			ClearVisualHitboxes()
+		end
+	end),
 })
 
 SettingTab:Button({
-    Title = "Lưu Cấu Hình Ngay",
-    Callback = function()
-        SaveConfig()
-        pcall(function()
-            WindUI:Notify({
-                Title = "Capri Menu",
-                Content = "Đã lưu cấu hình vào " .. CONFIG_FILE,
-                Duration = 2.5,
-            })
-        end)
-    end,
+	Title = T("Lưu Cấu Hình Ngay"),
+	Callback = function()
+		SaveConfig()
+		pcall(function()
+			WindUI:Notify({
+				Title = "Capri Hub",
+				Content = T("Đã lưu cấu hình vào ") .. CONFIG_FILE,
+				Duration = 2.5,
+			})
+		end)
+	end,
 })
 
--- Tab Mastery
+-- Tab Capri Mastery
 local hpPercentOpts = { "100", "85", "70", "50", "35", "25", "15" }
 
 local function AddMasterySection(label, enabledKey, hpKey, keysKey, keyList)
-    MasteryTab:Toggle({
-        Title = "Mastery " .. label .. " Xài Chiêu",
-        Value = _G[enabledKey],
-        Callback = Bind(enabledKey),
-    })
+	MasteryTab:Toggle({
+		Title = "Mastery " .. label .. T(" Xài Chiêu"),
+		Value = _G[enabledKey],
+		Callback = Bind(enabledKey),
+	})
 
-    MasteryTab:Dropdown({
-        Title = "% Máu Quái (" .. label .. ")",
-        Values = hpPercentOpts,
-        Value = tostring(_G[hpKey]),
-        Callback = Bind(hpKey, function(v)
-            _G[hpKey] = tonumber(v) or 30
-        end),
-    })
+	MasteryTab:Dropdown({
+		Title = T("% Máu Quái (") .. label .. ")",
+		Values = hpPercentOpts,
+		Value = tostring(_G[hpKey]),
+		Callback = Bind(hpKey, function(v)
+			_G[hpKey] = tonumber(v) or 30
+		end),
+	})
 
-    for _, k in ipairs(keyList) do
-        MasteryTab:Toggle({
-            Title = label .. " Phím " .. k,
-            Value = _G[keysKey][k] == true,
-            Callback = function(val)
-                _G[keysKey][k] = val
-                SyncSkillGlobals()
-                SaveConfig()
-            end,
-        })
-    end
+	for _, k in ipairs(keyList) do
+		MasteryTab:Toggle({
+			Title = label .. T(" Phím ") .. k,
+			Value = _G[keysKey][k] == true,
+			Callback = function(val)
+				_G[keysKey][k] = val
+				SyncSkillGlobals()
+				SaveConfig()
+			end,
+		})
+	end
 end
 
 AddMasterySection("Melee", "MeleeMasteryEnabled", "MeleeSkillHP", "MeleeSelectedKeys", MELEE_KEYS)
@@ -1348,63 +1613,67 @@ task.delay(0.6, RefreshMobList)
 
 -- Vòng lặp Auto Farm quái đã chọn / Auto Farm Near + Bring Mobs + Mastery
 task.spawn(function()
-    while task.wait(0.05) do
-        if _G.AutoSelected or _G.AutoNear then
-            pcall(function()
-                local target = nil
-                if _G.AutoSelected then
-                    target = FindNearestMob(4500, _G.SelectedMob)
-                elseif _G.AutoNear then
-                    target = FindNearestMob(_G.NearRange or 700, nil)
-                end
+	while task.wait(0.05) do
+		if _G.AutoSelected or _G.AutoNear then
+			pcall(function()
+				local target = nil
+				if _G.AutoSelected then
+					target = FindNearestMob(4500, _G.SelectedMob)
+				elseif _G.AutoNear then
+					target = FindNearestMob(_G.NearRange or 700, nil)
+				end
 
-                if IsAliveMob(target) then
-                    currentFarmTarget = target
-                    local anchor = target.HumanoidRootPart.Position
-                    activeAnchorPos = anchor
-                    local targetName = target.Name
+				if IsAliveMob(target) then
+					currentFarmTarget = target
+					local anchor = target.HumanoidRootPart.Position
+					activeAnchorPos = anchor
+					local targetName = target.Name
 
-                    while (_G.AutoSelected or _G.AutoNear) and IsAliveMob(target) do
-                        currentFarmTarget = target
-                        AutoHaki()
-                        BringMobs(anchor, targetName)
+					while (_G.AutoSelected or _G.AutoNear) and IsAliveMob(target) do
+						currentFarmTarget = target
+						if target:FindFirstChild("HumanoidRootPart") then
+							anchor = target.HumanoidRootPart.Position
+							activeAnchorPos = anchor
+						end
+						AutoHaki()
+						BringMobs(anchor, targetName)
 
-                        local usingMastery = TryMasterySkills(target)
-                        if not usingMastery then
-                            EquipWeapon(GetActiveWeapon())
-                        end
+						local usingMastery = TryMasterySkills(target)
+						if not usingMastery then
+							EquipWeapon(GetActiveWeapon())
+						end
 
-                        local hrp = GetHRP()
-                        local hoverPos = anchor + Vector3.new(0, tonumber(_G.FarmHeight) or 24, 0)
-                        if hrp then
-                            local distToHover = (hoverPos - hrp.Position).Magnitude
-                            if distToHover > 75 then
-                                MoveToCFrame(CFrame.new(hoverPos))
-                            else
-                                HoldStablePosition(hoverPos, anchor)
-                            end
-                        end
+						local hrp = GetHRP()
+						local hoverPos = GetFarmPosition(target, anchor)
+						if hrp and hoverPos then
+							local distToHover = (hoverPos - hrp.Position).Magnitude
+							if distToHover > 75 then
+								MoveToCFrame(CFrame.new(hoverPos))
+							else
+								HoldStablePosition(hoverPos, anchor)
+							end
+						end
 
-                        if not usingMastery then
-                            AttackClick()
-                        end
-                        task.wait(0.05)
-                    end
+						if not usingMastery then
+							AttackClick()
+						end
+						task.wait(0.05)
+					end
 
-                    currentFarmTarget = nil
-                    EquipWeapon(GetActiveWeapon())
-                else
-                    currentFarmTarget = nil
-                    activeAnchorPos = nil
-                    ClearVisualHitboxes()
-                    task.wait(0.25)
-                end
-            end)
-        else
-            currentFarmTarget = nil
-            activeAnchorPos = nil
-            ClearVisualHitboxes()
-            task.wait(0.2)
-        end
-    end
+					currentFarmTarget = nil
+					EquipWeapon(GetActiveWeapon())
+				else
+					currentFarmTarget = nil
+					activeAnchorPos = nil
+					ClearVisualHitboxes()
+					task.wait(0.25)
+				end
+			end)
+		else
+			currentFarmTarget = nil
+			activeAnchorPos = nil
+			ClearVisualHitboxes()
+			task.wait(0.2)
+		end
+	end
 end)
