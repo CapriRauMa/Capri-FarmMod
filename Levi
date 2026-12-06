@@ -1,5 +1,5 @@
 -- ==========================================
--- [Capri Hub | Auto Leviathan - Fluent UI]
+-- [Capri Hub | Auto Leviathan - Universal Executor Edition]
 -- ==========================================
 
 if not game:IsLoaded() then
@@ -10,7 +10,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local VirtualInputManager = game:GetService("VirtualInputManager")
+local VirtualInputManager = pcall(function() return game:GetService("VirtualInputManager") end) and game:GetService("VirtualInputManager") or nil
 local Workspace = game:GetService("Workspace")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
@@ -21,13 +21,135 @@ if not LocalPlayer then
     LocalPlayer = Players.LocalPlayer
 end
 
---// Hệ thống dịch tự động (English, Español, 中文, ไทย)
+--// ==========================================
+--// CAPRI UNIVERSAL EXECUTOR COMPATIBILITY LAYER
+--// ==========================================
+local CapriEnv = {}
+
+function CapriEnv.GetGEnv()
+    local ok, env = pcall(function()
+        if type(getgenv) == "function" then
+            return getgenv()
+        end
+        return _G
+    end)
+    return (ok and type(env) == "table") and env or _G
+end
+
+function CapriEnv.GetProtectedUI()
+    if type(gethui) == "function" then
+        local ok, hui = pcall(gethui)
+        if ok and typeof(hui) == "Instance" then
+            return hui
+        end
+    end
+    local okCore, coreGui = pcall(function()
+        return game:GetService("CoreGui")
+    end)
+    if okCore and coreGui then
+        local testOk = pcall(function()
+            local f = Instance.new("Folder")
+            f.Name = "CapriUITest"
+            f.Parent = coreGui
+            f:Destroy()
+        end)
+        if testOk then
+            return coreGui
+        end
+    end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+function CapriEnv.AttachGui(gui)
+    if not gui then return end
+    gui.ResetOnSpawn = false
+    local parentTarget = CapriEnv.GetProtectedUI()
+    local attached = pcall(function()
+        gui.Parent = parentTarget
+    end)
+    if not attached or not gui.Parent then
+        pcall(function()
+            gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+        end)
+    end
+end
+
+function CapriEnv.HasFileSystem()
+    return type(isfile) == "function"
+        and type(readfile) == "function"
+        and type(writefile) == "function"
+        and type(isfolder) == "function"
+        and type(makefolder) == "function"
+end
+
+function CapriEnv.HttpGetSafe(url)
+    if type(game.HttpGet) == "function" then
+        local ok, res = pcall(function()
+            return game:HttpGet(url)
+        end)
+        if ok and type(res) == "string" and #res > 0 then
+            return res
+        end
+    end
+    if type(syn) == "table" and type(syn.request) == "function" then
+        local ok, res = pcall(function()
+            return syn.request({ Url = url, Method = "GET" })
+        end)
+        if ok and type(res) == "table" and type(res.Body) == "string" then
+            return res.Body
+        end
+    end
+    if type(request) == "function" then
+        local ok, res = pcall(function()
+            return request({ Url = url, Method = "GET" })
+        end)
+        if ok and type(res) == "table" and type(res.Body) == "string" then
+            return res.Body
+        end
+    end
+    return nil
+end
+
+function CapriEnv.SendKey(keyCode, down)
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(down, keyCode, false, game)
+        end)
+    end
+end
+
+function CapriEnv.PressKey(keyCode, holdTime)
+    CapriEnv.SendKey(keyCode, true)
+    task.wait(holdTime or 0.05)
+    CapriEnv.SendKey(keyCode, false)
+end
+
+function CapriEnv.ClickMouse()
+    if VirtualInputManager then
+        pcall(function()
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+            task.wait(0.03)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        end)
+    end
+end
+
+function CapriEnv.Set3DRendering(enabled)
+    pcall(function()
+        if type(RunService.Set3dRenderingEnabled) == "function" then
+            RunService:Set3dRenderingEnabled(enabled)
+        end
+    end)
+end
+
+--// Hệ thống dịch tự động (English, Español, 中文, ไทย, Tiếng Việt)
 local CurrentLang = "English"
 local LangMap = {
     ["English"] = "en",
     ["Español"] = "es",
     ["中文"] = "zh-CN",
-    ["ไทย"] = "th"
+    ["ไทย"] = "th",
+    ["Tiếng Việt"] = "vi"
 }
 
 local DynamicLabels = {}
@@ -36,97 +158,113 @@ local StatusMap = {
         en = "Idle",
         es = "Inactivo",
         ["zh-CN"] = "空闲",
-        th = "ว่าง"
+        th = "ว่าง",
+        vi = "Đang chờ"
     },
     ["Joining Team"] = {
         en = "Joining Team",
         es = "Uniéndose al equipo",
         ["zh-CN"] = "正在加入队伍",
-        th = "กำลังเข้าร่วมทีม"
+        th = "กำลังเข้าร่วมทีม",
+        vi = "Đang chọn phe"
     },
     ["Moving to Tiki"] = {
         en = "Moving to Tiki",
         es = "Moviéndose a Tiki",
         ["zh-CN"] = "前往 Tiki 岛",
-        th = "กำลังไปยังเกาะ Tiki"
+        th = "กำลังไปยังเกาะ Tiki",
+        vi = "Đang di chuyển tới Tiki"
     },
     ["Spawning Boat"] = {
         en = "Spawning Boat",
         es = "Generando barco",
         ["zh-CN"] = "正在生成船只",
-        th = "กำลังเรียกเรือ"
+        th = "กำลังเรียกเรือ",
+        vi = "Đang gọi thuyền"
     },
     ["Waiting Crew"] = {
         en = "Waiting Crew",
         es = "Esperando tripulación",
         ["zh-CN"] = "等待船员",
-        th = "กำลังรอสมาชิก"
+        th = "กำลังรอ thành viên",
+        vi = "Đang chờ đủ người"
     },
     ["Driving to Hunt"] = {
         en = "Driving to Hunt",
         es = "Conduciendo a cazar",
         ["zh-CN"] = "开船前往狩猎区",
-        th = "กำลังขับเรือไปล่า"
+        th = "กำลังขับเรือไปล่า",
+        vi = "Đang lái thuyền đi săn"
     },
     ["Hunting Sea Events"] = {
         en = "Hunting Sea Events",
         es = "Cazando eventos marítimos",
         ["zh-CN"] = "狩猎海上事件",
-        th = "กำลังล่าอีเวนต์ทะเล"
+        th = "กำลังล่า sự kiện biển",
+        vi = "Đang đánh sự kiện biển"
     },
     ["Driving to Leviathan"] = {
         en = "Driving to Leviathan",
         es = "Conduciendo a Leviathan",
         ["zh-CN"] = "开船前往利维坦",
-        th = "กำลังขับเรือไปหา Leviathan"
+        th = "กำลังขับเรือ tìm Leviathan",
+        vi = "Đang lái thuyền tìm Leviathan"
     },
     ["Fighting Leviathan"] = {
         en = "Fighting Leviathan",
         es = "Peleando con Leviathan",
         ["zh-CN"] = "正在攻击利维坦",
-        th = "กำลังสู้กับ Leviathan"
+        th = "กำลังสู้กับ Leviathan",
+        vi = "Đang chiến đấu Leviathan"
     },
     ["Shooting Harpoon"] = {
         en = "Shooting Harpoon",
         es = "Disparando arpón",
         ["zh-CN"] = "正在发射鱼叉",
-        th = "กำลังยิงฉมวก"
+        th = "กำลังยิงฉมวก",
+        vi = "Đang bắn lao móc"
     },
     ["Pulling Heart"] = {
         en = "Pulling Heart",
         es = "Arrastrando corazón",
         ["zh-CN"] = "正在拖回心脏",
-        th = "กำลังลากหัวใจกลับ"
+        th = "กำลังลากหัวใจกลับ",
+        vi = "Đang kéo Frozen Heart"
     },
     ["Returning to Tiki/Hydra"] = {
         en = "Returning to Tiki/Hydra",
         es = "Volviendo a Tiki/Hydra",
         ["zh-CN"] = "返回 Tiki/Hydra",
-        th = "กำลังกลับไปที่ Tiki/Hydra"
+        th = "กำลังกลับไปที่ Tiki/Hydra",
+        vi = "Đang quay về Tiki/Hydra"
     },
     ["Following Captain"] = {
         en = "Following Captain",
         es = "Siguiendo al capitán",
         ["zh-CN"] = "跟随船长",
-        th = "กำลังตามกัปตัน"
+        th = "กำลังตามกัปตัน",
+        vi = "Đang bám theo thuyền trưởng"
     },
     ["Sitting on Cannon"] = {
         en = "Sitting on Cannon",
         es = "Sentado en el cañón",
         ["zh-CN"] = "坐在炮台上",
-        th = "กำลังนั่งปืนใหญ่"
+        th = "กำลังนั่งปืนใหญ่",
+        vi = "Đang ngồi pháo"
     },
     ["Waiting Heart"] = {
         en = "Waiting Heart",
         es = "Esperando corazón",
         ["zh-CN"] = "等待心脏",
-        th = "กำลังรอหัวใจ"
+        th = "กำลังรอหัวใจ",
+        vi = "Đang chờ tim Leviathan"
     },
     ["Completed"] = {
         en = "Completed",
         es = "Completado",
         ["zh-CN"] = "已完成",
-        th = "เสร็จสิ้น"
+        th = "เสร็จสิ้น",
+        vi = "Hoàn tất"
     }
 }
 
@@ -152,7 +290,8 @@ local function TranslateText(text, targetLang)
 
     local ok, res = pcall(function()
         local url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=" .. code .. "&dt=t&q=" .. HttpService:UrlEncode(text)
-        local body = game:HttpGet(url)
+        local body = CapriEnv.HttpGetSafe(url)
+        if not body then return text end
         local data = HttpService:JSONDecode(body)
         if data and data[1] then
             local out = ""
@@ -173,23 +312,6 @@ local function TranslateText(text, targetLang)
     return text
 end
 
-local function RegisterTranslatable(obj, originalText)
-    if not obj then return end
-    DynamicLabels[obj] = originalText or (obj.Text or obj.Title or obj.Desc)
-    if CurrentLang ~= "English" then
-        task.spawn(function()
-            local translated = TranslateText(DynamicLabels[obj], CurrentLang)
-            if obj and obj.Parent then
-                if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-                    obj.Text = translated
-                else
-                    pcall(function() obj:SetTitle(translated) end)
-                end
-            end
-        end)
-    end
-end
-
 local function ApplyLanguage(langName)
     CurrentLang = langName
     for obj, rawText in pairs(DynamicLabels) do
@@ -206,17 +328,6 @@ local function ApplyLanguage(langName)
             end)
         end
     end
-end
-
---// Tải thư viện Fluent UI
-local Fluent
-local okFluent, errFluent = pcall(function()
-    Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
-end)
-
-if not okFluent or not Fluent then
-    warn("Capri Hub: Không thể tải Fluent UI -> " .. tostring(errFluent))
-    return
 end
 
 --// Cài đặt mặc định
@@ -268,12 +379,14 @@ local Config = {
     AutoUnlockMythical = false,
     AutoGachaFruit = false,
     AutoStoreFruit = true,
-    AutoCloseGachaUI = true
+    AutoCloseGachaUI = true,
+    SavedSpawnCFrame = nil
 }
 
 --// Nạp cấu hình từ getgenv().Config nếu có
-if type(getgenv().Config) == "table" then
-    for k, v in pairs(getgenv().Config) do
+local GEnv = CapriEnv.GetGEnv()
+if type(GEnv.Config) == "table" then
+    for k, v in pairs(GEnv.Config) do
         if Config[k] ~= nil then
             Config[k] = v
         end
@@ -281,11 +394,13 @@ if type(getgenv().Config) == "table" then
 end
 CurrentLang = Config.Language or "English"
 
---// Lưu & Đọc File Config
+--// Lưu & Đọc File Config (Hỗ trợ mọi executor có File API)
 local ConfigFolder = "CapriHub_Config"
 local ConfigFile = ConfigFolder .. "/" .. tostring(LocalPlayer.Name) .. "_Leviathan.json"
 
 local function SaveConfig()
+    GEnv.Config = Config
+    if not CapriEnv.HasFileSystem() then return end
     pcall(function()
         if not isfolder(ConfigFolder) then
             makefolder(ConfigFolder)
@@ -295,6 +410,7 @@ local function SaveConfig()
 end
 
 local function LoadConfig()
+    if not CapriEnv.HasFileSystem() then return end
     pcall(function()
         if isfile(ConfigFile) then
             local decoded = HttpService:JSONDecode(readfile(ConfigFile))
@@ -312,27 +428,230 @@ end
 
 LoadConfig()
 
---// Tạo Window chính
-local Window = Fluent:CreateWindow({
-    Title = "Capri Hub | Auto Leviathan",
-    SubTitle = "Blox Fruits Sea Event & Leviathan",
-    TabWidth = 160,
-    Size = UDim2.fromOffset(580, 460),
-    Acrylic = true,
-    Theme = "Dark",
-    MinimizeKey = Enum.KeyCode.RightControl
-})
+--// Tạo Window chính (Ưu tiên Fluent UI, tự fallback sang Capri Native UI nếu cần)
+local Fluent
+local okFluent = pcall(function()
+    local src = CapriEnv.HttpGetSafe("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua")
+    if src then
+        Fluent = loadstring(src)()
+    end
+end)
+
+local Window
+local Tabs = {}
+
+if okFluent and type(Fluent) == "table" and type(Fluent.CreateWindow) == "function" then
+    Window = Fluent:CreateWindow({
+        Title = "Capri Hub | Auto Leviathan",
+        SubTitle = "Universal Executor • Blox Fruits",
+        TabWidth = 160,
+        Size = UDim2.fromOffset(580, 460),
+        Acrylic = true,
+        Theme = "Dark",
+        MinimizeKey = Enum.KeyCode.RightControl
+    })
+
+    Tabs = {
+        Main = Window:AddTab({ Title = "Auto Leviathan", Icon = "anchor" }),
+        Combat = Window:AddTab({ Title = "Combat & Skills", Icon = "swords" }),
+        Visual = Window:AddTab({ Title = "Visual & FPS", Icon = "eye" }),
+        Enchant = Window:AddTab({ Title = "Enchant & Gacha", Icon = "sparkles" }),
+        Settings = Window:AddTab({ Title = "Settings & Lang", Icon = "settings" })
+    }
+else
+    --// Capri Fallback UI (Hoạt động độc lập trên mọi executor không tải được Fluent)
+    local FallbackGui = Instance.new("ScreenGui")
+    FallbackGui.Name = "CapriFallbackUI"
+    CapriEnv.AttachGui(FallbackGui)
+
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Size = UDim2.fromOffset(540, 380)
+    MainFrame.Position = UDim2.new(0.5, -270, 0.5, -190)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 30)
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    MainFrame.Parent = FallbackGui
+
+    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+    local stroke = Instance.new("UIStroke", MainFrame)
+    stroke.Color = Color3.fromRGB(85, 130, 255)
+    stroke.Thickness = 1.4
+
+    local TopBar = Instance.new("TextLabel")
+    TopBar.Size = UDim2.new(1, -20, 0, 34)
+    TopBar.Position = UDim2.fromOffset(10, 6)
+    TopBar.BackgroundTransparency = 1
+    TopBar.Font = Enum.Font.GothamBold
+    TopBar.TextSize = 15
+    TopBar.TextColor3 = Color3.fromRGB(145, 185, 255)
+    TopBar.TextXAlignment = Enum.TextXAlignment.Left
+    TopBar.Text = "Capri Hub | Auto Leviathan (Fallback UI)"
+    TopBar.Parent = MainFrame
+
+    local TabBar = Instance.new("Frame")
+    TabBar.Size = UDim2.new(0, 135, 1, -48)
+    TabBar.Position = UDim2.fromOffset(10, 42)
+    TabBar.BackgroundColor3 = Color3.fromRGB(24, 27, 40)
+    TabBar.Parent = MainFrame
+    Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 8)
+
+    local TabLayout = Instance.new("UIListLayout", TabBar)
+    TabLayout.Padding = UDim.new(0, 4)
+
+    local ContentHolder = Instance.new("Frame")
+    ContentHolder.Size = UDim2.new(1, -160, 1, -48)
+    ContentHolder.Position = UDim2.fromOffset(152, 42)
+    ContentHolder.BackgroundColor3 = Color3.fromRGB(22, 25, 37)
+    ContentHolder.Parent = MainFrame
+    Instance.new("UICorner", ContentHolder).CornerRadius = UDim.new(0, 8)
+
+    local pages = {}
+    local function createFallbackTab(name)
+        local page = Instance.new("ScrollingFrame")
+        page.Size = UDim2.new(1, -12, 1, -12)
+        page.Position = UDim2.fromOffset(6, 6)
+        page.BackgroundTransparency = 1
+        page.ScrollBarThickness = 4
+        page.CanvasSize = UDim2.new(0, 0, 0, 900)
+        page.Visible = false
+        page.Parent = ContentHolder
+
+        local layout = Instance.new("UIListLayout", page)
+        layout.Padding = UDim.new(0, 6)
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -8, 0, 32)
+        btn.Position = UDim2.fromOffset(4, 4)
+        btn.BackgroundColor3 = Color3.fromRGB(34, 39, 58)
+        btn.TextColor3 = Color3.fromRGB(235, 240, 255)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.Text = name
+        btn.Parent = TabBar
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        btn.MouseButton1Click:Connect(function()
+            for _, p in pairs(pages) do p.Visible = false end
+            page.Visible = true
+        end)
+
+        table.insert(pages, page)
+        if #pages == 1 then page.Visible = true end
+
+        local api = {}
+        function api:AddToggle(_, opts)
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -8, 0, 34)
+            b.BackgroundColor3 = opts.Default and Color3.fromRGB(45, 110, 80) or Color3.fromRGB(38, 42, 60)
+            b.TextColor3 = Color3.fromRGB(255, 255, 255)
+            b.Font = Enum.Font.Gotham
+            b.TextSize = 12
+            b.Text = (opts.Default and "[ON] " or "[OFF] ") .. tostring(opts.Title)
+            b.Parent = page
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+
+            local state = opts.Default and true or false
+            local obj = {}
+            local cb = nil
+            function obj:OnChanged(fn) cb = fn end
+            b.MouseButton1Click:Connect(function()
+                state = not state
+                b.BackgroundColor3 = state and Color3.fromRGB(45, 110, 80) or Color3.fromRGB(38, 42, 60)
+                b.Text = (state and "[ON] " or "[OFF] ") .. tostring(opts.Title)
+                if cb then cb(state) end
+            end)
+            return obj
+        end
+
+        function api:AddDropdown(_, opts)
+            local vals = opts.Values or {}
+            local idx = 1
+            for i, v in ipairs(vals) do
+                if v == opts.Default then idx = i break end
+            end
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -8, 0, 34)
+            b.BackgroundColor3 = Color3.fromRGB(45, 52, 76)
+            b.TextColor3 = Color3.fromRGB(255, 255, 255)
+            b.Font = Enum.Font.Gotham
+            b.TextSize = 12
+            b.Text = tostring(opts.Title) .. ": " .. tostring(vals[idx] or opts.Default or "")
+            b.Parent = page
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+
+            local obj = {}
+            local cb = nil
+            function obj:OnChanged(fn) cb = fn end
+            b.MouseButton1Click:Connect(function()
+                if #vals == 0 then return end
+                idx = (idx % #vals) + 1
+                b.Text = tostring(opts.Title) .. ": " .. tostring(vals[idx])
+                if cb then cb(vals[idx]) end
+            end)
+            return obj
+        end
+
+        function api:AddSlider(_, opts)
+            local val = opts.Default or opts.Min or 1
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -8, 0, 34)
+            b.BackgroundColor3 = Color3.fromRGB(42, 48, 70)
+            b.TextColor3 = Color3.fromRGB(255, 255, 255)
+            b.Font = Enum.Font.Gotham
+            b.TextSize = 12
+            b.Text = tostring(opts.Title) .. ": " .. tostring(val) .. " (+)"
+            b.Parent = page
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+
+            local obj = {}
+            local cb = nil
+            function obj:OnChanged(fn) cb = fn end
+            b.MouseButton1Click:Connect(function()
+                val += 1
+                if val > (opts.Max or 12) then val = opts.Min or 1 end
+                b.Text = tostring(opts.Title) .. ": " .. tostring(val) .. " (+)"
+                if cb then cb(val) end
+            end)
+            return obj
+        end
+
+        function api:AddButton(opts)
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -8, 0, 34)
+            b.BackgroundColor3 = Color3.fromRGB(60, 95, 180)
+            b.TextColor3 = Color3.fromRGB(255, 255, 255)
+            b.Font = Enum.Font.GothamBold
+            b.TextSize = 12
+            b.Text = tostring(opts.Title)
+            b.Parent = page
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+            b.MouseButton1Click:Connect(function()
+                if opts.Callback then opts.Callback() end
+            end)
+        end
+
+        return api
+    end
+
+    Tabs = {
+        Main = createFallbackTab("Auto Leviathan"),
+        Combat = createFallbackTab("Combat"),
+        Visual = createFallbackTab("Visual & FPS"),
+        Enchant = createFallbackTab("Enchant"),
+        Settings = createFallbackTab("Settings")
+    }
+
+    Window = {
+        Minimize = function()
+            MainFrame.Visible = not MainFrame.Visible
+        end
+    }
+end
 
 --// Nút bật/tắt UI nhỏ gọn cho Mobile / PC
 local ToggleGui = Instance.new("ScreenGui")
 ToggleGui.Name = "CapriToggleGui"
-ToggleGui.ResetOnSpawn = false
-pcall(function()
-    ToggleGui.Parent = game:GetService("CoreGui")
-end)
-if not ToggleGui.Parent then
-    ToggleGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+CapriEnv.AttachGui(ToggleGui)
 
 local ToggleBtn = Instance.new("TextButton")
 ToggleBtn.Name = "CapriToggleBtn"
@@ -347,14 +666,10 @@ ToggleBtn.Active = true
 ToggleBtn.Draggable = true
 ToggleBtn.Parent = ToggleGui
 
-local ToggleCorner = Instance.new("UICorner")
-ToggleCorner.CornerRadius = UDim.new(0, 8)
-ToggleCorner.Parent = ToggleBtn
-
-local ToggleStroke = Instance.new("UIStroke")
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 8)
+local ToggleStroke = Instance.new("UIStroke", ToggleBtn)
 ToggleStroke.Color = Color3.fromRGB(85, 130, 255)
 ToggleStroke.Thickness = 1.5
-ToggleStroke.Parent = ToggleBtn
 
 ToggleBtn.MouseButton1Click:Connect(function()
     pcall(function()
@@ -365,13 +680,7 @@ end)
 --// Bảng hiển thị trạng thái (Info UI)
 local InfoGui = Instance.new("ScreenGui")
 InfoGui.Name = "CapriLeviInfoUI"
-InfoGui.ResetOnSpawn = false
-pcall(function()
-    InfoGui.Parent = game:GetService("CoreGui")
-end)
-if not InfoGui.Parent then
-    InfoGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+CapriEnv.AttachGui(InfoGui)
 
 local InfoFrame = Instance.new("Frame")
 InfoFrame.Size = UDim2.fromOffset(250, 128)
@@ -383,14 +692,10 @@ InfoFrame.Active = true
 InfoFrame.Draggable = true
 InfoFrame.Parent = InfoGui
 
-local InfoCorner = Instance.new("UICorner")
-InfoCorner.CornerRadius = UDim.new(0, 10)
-InfoCorner.Parent = InfoFrame
-
-local InfoStroke = Instance.new("UIStroke")
+Instance.new("UICorner", InfoFrame).CornerRadius = UDim.new(0, 10)
+local InfoStroke = Instance.new("UIStroke", InfoFrame)
 InfoStroke.Color = Color3.fromRGB(70, 120, 255)
 InfoStroke.Thickness = 1.2
-InfoStroke.Parent = InfoFrame
 
 local InfoTitle = Instance.new("TextLabel")
 InfoTitle.Size = UDim2.new(1, -16, 0, 24)
@@ -456,10 +761,6 @@ local function SetStatus(statusKey)
 end
 
 --// Các hàm hỗ trợ chung
-local function GetChar()
-    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-end
-
 local function GetHRP()
     local char = LocalPlayer.Character
     return char and char:FindFirstChild("HumanoidRootPart")
@@ -540,14 +841,6 @@ local function EquipToolByCategory(category)
     end)
 end
 
-local function PressSkillKey(keyCode)
-    pcall(function()
-        VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-        task.wait(0.05)
-        VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-    end)
-end
-
 local function DoFastAttack()
     pcall(function()
         local char = LocalPlayer.Character
@@ -556,9 +849,7 @@ local function DoFastAttack()
         if tool then
             tool:Activate()
         end
-        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
-        task.wait(0.03)
-        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        CapriEnv.ClickMouse()
     end)
 end
 
@@ -831,11 +1122,11 @@ task.spawn(function()
                 end
 
                 if Config.AutoAttack then
-                    if Config.SkillZ then PressSkillKey(Enum.KeyCode.Z) end
-                    if Config.SkillX then PressSkillKey(Enum.KeyCode.X) end
-                    if Config.SkillC then PressSkillKey(Enum.KeyCode.C) end
-                    if Config.SkillV then PressSkillKey(Enum.KeyCode.V) end
-                    if Config.SkillF then PressSkillKey(Enum.KeyCode.F) end
+                    if Config.SkillZ then CapriEnv.PressKey(Enum.KeyCode.Z) end
+                    if Config.SkillX then CapriEnv.PressKey(Enum.KeyCode.X) end
+                    if Config.SkillC then CapriEnv.PressKey(Enum.KeyCode.C) end
+                    if Config.SkillV then CapriEnv.PressKey(Enum.KeyCode.V) end
+                    if Config.SkillF then CapriEnv.PressKey(Enum.KeyCode.F) end
                 end
             end)
         end
@@ -858,14 +1149,14 @@ task.spawn(function()
             if Config.AutoKen then
                 local char = LocalPlayer.Character
                 if char and not char:FindFirstChild("Ken") then
-                    PressSkillKey(Enum.KeyCode.E)
+                    CapriEnv.PressKey(Enum.KeyCode.E)
                 end
             end
             if Config.AutoV3 then
-                PressSkillKey(Enum.KeyCode.T)
+                CapriEnv.PressKey(Enum.KeyCode.T)
             end
             if Config.AutoV4 then
-                PressSkillKey(Enum.KeyCode.Y)
+                CapriEnv.PressKey(Enum.KeyCode.Y)
             end
         end)
     end
@@ -893,11 +1184,7 @@ task.spawn(function()
                     end
                 end
             end
-            if Config.Disable3DRendering then
-                RunService:Set3dRenderingEnabled(false)
-            else
-                RunService:Set3dRenderingEnabled(true)
-            end
+            CapriEnv.Set3DRendering(not Config.Disable3DRendering)
         end)
     end
 end)
@@ -953,15 +1240,6 @@ task.spawn(function()
         end)
     end
 end)
-
---// Tạo các Tabs trên Fluent UI
-local Tabs = {
-    Main = Window:AddTab({ Title = "Auto Leviathan", Icon = "anchor" }),
-    Combat = Window:AddTab({ Title = "Combat & Skills", Icon = "swords" }),
-    Visual = Window:AddTab({ Title = "Visual & FPS", Icon = "eye" }),
-    Enchant = Window:AddTab({ Title = "Enchant & Gacha", Icon = "sparkles" }),
-    Settings = Window:AddTab({ Title = "Settings & Lang", Icon = "settings" })
-}
 
 --// TAB 1: AUTO LEVIATHAN
 do
@@ -1062,7 +1340,7 @@ end
 
 --// TAB 2: COMBAT & SKILLS
 do
-    local DropdownWeapon = Tabs.Main and Tabs.Combat:AddDropdown("SelectedWeapon", {
+    local DropdownWeapon = Tabs.Combat and Tabs.Combat:AddDropdown("SelectedWeapon", {
         Title = "Weapon Category",
         Values = {"Melee", "Sword", "Blox Fruit", "Gun", "All"},
         Multi = false,
@@ -1080,11 +1358,11 @@ do
         {"FastAttack", "Fast Attack", "Đánh nhanh liên tục"},
         {"SilentAim", "Silent Aim", "Hỗ trợ ngắm mục tiêu"},
         {"AutoDragonstorm", "Auto Dragonstorm", "Tự động trang bị và bắn Dragonstorm"},
-        {"SkillZ", "Skill Z", "Sử dụng kỹ năng Z", true},
-        {"SkillX", "Skill X", "Sử dụng kỹ năng X", true},
-        {"SkillC", "Skill C", "Sử dụng kỹ năng C", true},
-        {"SkillV", "Skill V", "Sử dụng kỹ năng V", true},
-        {"SkillF", "Skill F", "Sử dụng kỹ năng F", true},
+        {"SkillZ", "Skill Z", "Sử dụng kỹ năng Z"},
+        {"SkillX", "Skill X", "Sử dụng kỹ năng X"},
+        {"SkillC", "Skill C", "Sử dụng kỹ năng C"},
+        {"SkillV", "Skill V", "Sử dụng kỹ năng V"},
+        {"SkillF", "Skill F", "Sử dụng kỹ năng F"},
         {"AutoBuso", "Auto Buso Haki", "Tự động bật Haki vũ trang"},
         {"AutoKen", "Auto Observation Haki", "Tự động bật Haki quan sát"},
         {"AutoV3", "Auto Race V3", "Tự động kích hoạt tộc V3"},
@@ -1168,3 +1446,44 @@ do
 
     Tabs.Enchant:AddButton({
         Title = "Set Spawn Point",
+        Description = "Lưu vị trí hiện tại làm điểm hồi sinh",
+        Callback = function()
+            local hrp = GetHRP()
+            if hrp then
+                Config.SavedSpawnCFrame = {hrp.CFrame:GetComponents()}
+                SaveConfig()
+                StatusLbl.Text = "Status: Saved Spawn Point"
+            end
+        end
+    })
+end
+
+--// TAB 5: SETTINGS & LANG
+do
+    local DropdownLang = Tabs.Settings and Tabs.Settings:AddDropdown("Language", {
+        Title = "Language / Ngôn ngữ",
+        Values = {"English", "Tiếng Việt", "Español", "中文", "ไทย"},
+        Multi = false,
+        Default = Config.Language
+    })
+    if DropdownLang then
+        DropdownLang:OnChanged(function(val)
+            Config.Language = val
+            ApplyLanguage(val)
+            SetStatus(CurrentStatusKey)
+            SaveConfig()
+        end)
+    end
+
+    if Tabs.Settings and Tabs.Settings.AddButton then
+        Tabs.Settings:AddButton({
+            Title = "Save Config Now",
+            Description = "Lưu cấu hình hiện tại ngay lập tức",
+            Callback = function()
+                SaveConfig()
+            end
+        })
+    end
+end
+
+ApplyLanguage(CurrentLang)
